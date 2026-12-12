@@ -32,5 +32,5 @@ export function createChart(container,tooltip,format){
     if(reference)candles.removePriceLine(reference);
     reference=candles.createPriceLine({price,color:'#8ecdf0',lineWidth:1,lineStyle:LineStyle.Dashed,axisLabelVisible:true,title:'Live pool'});return last;
   }
-  return {render,livePrice};
+  return {render,livePrice,fit:()=>chart.timeScale().fitContent()};
 }
