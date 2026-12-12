@@ -19,13 +19,13 @@ export const template=`
     <div class="search-field">${search}<input id="search" aria-label="Search markets" placeholder="Search markets"></div>
     <div class="filter-row"><button data-category="all" class="active">All assets</button><button data-category="stock">Stocks</button><button data-category="crypto">Crypto</button><button id="favorites-filter" aria-label="Show favorites" aria-pressed="false">☆</button></div>
     <div class="market-sort"><label for="market-sort">Sort markets</label><select id="market-sort"><option value="default">Featured</option><option value="name">Name A–Z</option><option value="price">Price ↓</option><option value="gainers">24h gainers</option><option value="losers">24h losers</option><option value="volume">Volume ↓</option></select></div><p class="market-sort-note">Prices and rankings use loaded pool data only.</p><div class="list-head"><span>Name</span><span>Price / 24h</span></div>
-    <div id="markets" class="market-list"><div class="empty">Loading Base markets…</div></div>
+    <div id="markets" class="market-list"><div class="market-loading" role="status"><span>Loading Base markets…</span><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="aside-note"><span class="status-dot"></span><span id="connection" role="status">Connecting to Base</span></div>
   </aside>
   <section class="terminal">
     <div class="trade-content">
       <div class="ticker">
-        <div class="ticker-asset"><div><div class="ticker-title"><h1 id="symbol">Select a market</h1><span class="market-badge">SPOT</span></div><span id="asset-name" class="ticker-subtitle">Base mainnet</span></div></div>
+        <div class="ticker-asset"><span id="ticker-mark"></span><div><div class="ticker-title"><h1 id="symbol">Select a market</h1><span class="market-badge">SPOT</span></div><span id="asset-name" class="ticker-subtitle">Base mainnet</span></div></div>
         <div class="ticker-stats"><div><small>Market price</small><strong id="price">—</strong></div><div><small>24h change</small><strong id="change">—</strong></div><div><small>24h volume</small><strong id="volume">—</strong></div></div>
       </div>
       <div class="session-bar"><span id="session">Reference session</span><span id="reference-time">Loading pool data</span></div>
