@@ -177,14 +177,14 @@ async function ensureBase(){
 function tokensForBalance(){const m=state.selected;return [{contract_address:USDC,symbol:'USDC',name:'USD Coin',decimals:6,category:'stable'},...(state.tab==='portfolio'?state.markets:[m,state.payToken,state.receiveToken].filter(Boolean))].filter((t,i,a)=>a.findIndex(v=>v.contract_address.toLowerCase()===t.contract_address.toLowerCase())===i);}
 async function refreshAccount(){
   if(!state.account){renderAccount();updateSide();return;}
-  if(state.loadingAccount)return;state.loadingAccount=true;const account=state.account,selection=state.selection;
+  if(state.loadingAccount){state.refreshAccountPending=true;return;}state.loadingAccount=true;const account=state.account,selection=state.selection;
   try{
     const tokens=tokensForBalance();
     const [balances,eth]=await Promise.all([client.multicall({contracts:tokens.map(t=>({address:t.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[account]})),allowFailure:true,batchSize:4096}),client.getBalance({address:account})]);
     if(account!==state.account)return;
     tokens.forEach((t,i)=>state.balances.set(t.contract_address.toLowerCase(),{...t,raw:balances[i].status==='success'?balances[i].result:null}));state.eth=eth;state.accountTime=Date.now();if(state.tab==='portfolio')state.portfolioLoaded=true;renderAccount();updateSide();
   }catch(e){if(account===state.account){state.accountTime=0;$('positions').textContent='Balance reads failed: '+describeError(e);}}
-  finally{state.loadingAccount=false;walletUi.render();}
+  finally{state.loadingAccount=false;walletUi.render();if(state.refreshAccountPending){state.refreshAccountPending=false;void refreshAccount();}}
 }
 function renderAccount(){
   $('account-summary').innerHTML='';$('asset-controls').hidden=!state.account||state.tab==='history';$('header-balance').hidden=!state.account;
@@ -221,7 +221,7 @@ function updateSide(){
   const token=state.payToken;
   $('size-label').textContent='You pay';$('input-token').textContent=token?.symbol||'—';$('receive-label').textContent='You receive';$('choose-output').textContent=(state.receiveToken?.symbol||'Select token')+' ▾';$('review').textContent=state.account?'Review swap':'Connect wallet to trade';
   const b=token?state.balances.get(token.contract_address.toLowerCase()):null;
-  $('balance-label').textContent=!state.account?'Connect to see balance':b?.raw!=null?'Available: '+qty(b.raw,b.decimals):'Balance unavailable';
+  $('balance-label').textContent=!state.account?'Connect wallet to view balance':b?.raw!=null?'Available: '+qty(b.raw,b.decimals)+' '+token.symbol:'Balance unavailable';$('native-balance-note').hidden=!state.account;$('native-balance-note').textContent=state.account?'Base ETH: '+(state.eth==null?'Unavailable':qty(state.eth,18))+' · Gas balance'+(token?.symbol==='WETH'?' · ETH must be wrapped to trade':''):'';
 }
 
 function showQuoteMetrics(q,sell,buy,amount,fee,reviewed=false){const input=Number(formatUnits(BigInt(amount),sell.decimals)),output=Number(formatUnits(BigInt(q.amountOut),buy.decimals));$('quote-rate').textContent=input>0&&output>0&&Number.isFinite(output/input)?'1 '+sell.symbol+' ≈ '+number(output/input,8)+' '+buy.symbol:'Unavailable';$('quote-fee').textContent=fee;$('quote-metric-note').textContent=reviewed?'Reviewed estimate · wallet confirmation still required':'Indicative estimate · review before signing';$('quote-metrics').hidden=false;}
@@ -319,7 +319,9 @@ function renderComparison(q,token){
   const rows=q.alternatives||[];$('route-comparison').hidden=!rows.length;
   $('route-comparison').innerHTML='<p>'+esc(q.comparisonBasis||'Route comparison')+'</p>'+rows.map((r,i)=>'<div class="route-option '+(i===0?'route-selected':'')+'"><div class="route-option-head"><b>'+esc(r.provider)+'</b>'+(i===0?'<span>Selected route</span>':'<span>Alternative</span>')+'</div><strong>'+esc(formatUnits(BigInt(r.amountOut),token.decimals)+' '+token.symbol)+'</strong><small>Estimated network fee: '+(r.gasUsd!=null?esc(usd(r.gasUsd)):'unavailable')+'</small></div>').join('');
 }
-let pickerSide='input',pickerVersion=0;
+let pickerSide='input',pickerVersion=0,pickerBalanceAccount=null,pickerBalanceTime=0,pickerBalanceRequest=null,pickerBalances=new Map();
+async function readPickerBalances(){const account=state.account;if(!account)return;if(pickerBalanceAccount===account&&Date.now()-pickerBalanceTime<30000)return;if(pickerBalanceRequest?.account===account)return pickerBalanceRequest.promise;const task={account};task.promise=(async()=>{try{const tokens=[...new Map([usdToken,...state.markets].map(t=>[t.contract_address.toLowerCase(),t])).values()];const [eth,...groups]=await Promise.all([client.getBalance({address:account}).catch(()=>null),...Array.from({length:Math.ceil(tokens.length/40)},(_,i)=>tokens.slice(i*40,i*40+40)).map(async group=>{try{const result=await client.multicall({contracts:group.map(t=>({address:t.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[account]})),allowFailure:true,batchSize:4096});return group.map((t,i)=>[t.contract_address.toLowerCase(),result[i]?.status==='success'?result[i].result:null]);}catch{return group.map(t=>[t.contract_address.toLowerCase(),null]);}})]);if(state.account!==account)return;pickerBalances=new Map(groups.flat());pickerBalanceAccount=account;pickerBalanceTime=Date.now();if(eth!=null)state.eth=eth;updateSide();if($('token-picker').open&&!isAddress($('token-search').value.trim()))void tokenResults();}finally{if(pickerBalanceRequest===task)pickerBalanceRequest=null;}})();pickerBalanceRequest=task;return task.promise;}
+function pickerRaw(t){const key=t.contract_address.toLowerCase();return pickerBalanceAccount===state.account&&pickerBalances.has(key)?pickerBalances.get(key):state.balances.get(key)?.raw??null;}
 function chooseToken(token){
   if(state.busy)return;
   if(pickerSide==='input')state.payToken=token;else state.receiveToken=token;
@@ -327,8 +329,8 @@ function chooseToken(token){
 }
 async function tokenResults(){
   const query=$('token-search').value.trim(),v=++pickerVersion;
-  const matches=state.markets.filter(t=>(t.symbol+' '+t.name+' '+t.contract_address).toLowerCase().includes(query.toLowerCase())).slice(0,80);
-  const render=rows=>{if(v!==pickerVersion)return;$('token-results').innerHTML=rows.map(t=>'<button class="picker-token" data-token="'+esc(t.contract_address)+'"><span><b>'+esc(t.symbol)+'</b><small>'+esc(t.name)+(t.imported?' · Imported':'')+'</small></span><code>'+esc(t.contract_address.slice(0,6)+'…'+t.contract_address.slice(-4))+'</code></button>').join('')||'<p class="empty">No tokens found. Paste a Base ERC-20 contract address.</p>';document.querySelectorAll('[data-token]').forEach(b=>b.onclick=()=>chooseToken(rows.find(t=>t.contract_address===b.dataset.token)));};
+  const other=(pickerSide==='input'?state.receiveToken:state.payToken)?.contract_address.toLowerCase();const all=[...new Map([usdToken,...state.markets].map(t=>[t.contract_address.toLowerCase(),t])).values()];const matches=all.filter(t=>(t.symbol+' '+t.name+' '+t.contract_address).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(state.account&&pickerRaw(b)>0n)-Number(state.account&&pickerRaw(a)>0n)).slice(0,80);
+  const render=rows=>{if(v!==pickerVersion)return;const native=(!query||'eth ether native base'.includes(query.toLowerCase()))?'<div class="picker-native"><span><b>ETH</b><small>Native Ether · gas only</small></span><span><b>'+esc(state.account?(state.eth==null?'—':qty(state.eth,18)):'—')+'</b><small>Wrap to WETH to trade</small></span></div>':'';const list=rows.map(t=>{const raw=state.account?pickerRaw(t):null,disabled=t.contract_address.toLowerCase()===other;return '<button type="button" class="picker-token" data-token="'+esc(t.contract_address)+'" '+(disabled?'disabled':'')+'><span><b>'+esc(t.symbol)+'</b><small>'+esc(t.name)+(t.imported?' · Imported':'')+'</small></span><span class="picker-value"><b>'+esc(disabled?'Selected':state.account?(raw==null?'—':qty(raw,t.decimals)):usd(t.marketPrice))+'</b><small>'+esc(disabled?'Other side':state.account?'Balance':t.contract_address.slice(0,6)+'…'+t.contract_address.slice(-4))+'</small></span></button>';}).join('');$('token-results').innerHTML=native+(list||'<p class="empty">No tokens found. Paste a Base ERC-20 contract address.</p>');document.querySelectorAll('[data-token]').forEach(b=>b.onclick=()=>chooseToken(rows.find(t=>t.contract_address===b.dataset.token)));};
   render(matches);
   if(isAddress(query)&&!matches.some(t=>t.contract_address.toLowerCase()===query.toLowerCase())){
     $('token-results').textContent='Reading token contract on Base…';
@@ -338,7 +340,7 @@ async function tokenResults(){
     }catch(e){if(v===pickerVersion)$('token-results').textContent=describeError(e);}
   }
 }
-function openPicker(side){if(state.busy)return;pickerSide=side;$('token-search').value='';$('token-picker').showModal();tokenResults();$('token-search').focus();}
+function openPicker(side){if(state.busy)return;pickerSide=side;$('token-search').value='';$('token-picker').showModal();tokenResults();if(state.account)void readPickerBalances().catch(()=>{});if(!matchMedia('(max-width:760px)').matches)$('token-search').focus();}
 $('choose-input').onclick=()=>openPicker('input');$('choose-output').onclick=()=>openPicker('output');$('picker-close').onclick=()=>{$('token-picker').close();pickerVersion++;};$('token-search').oninput=tokenResults;$('token-picker').addEventListener('close',()=>pickerVersion++);
 $('reverse-pair').onclick=()=>{if(state.busy)return;[state.payToken,state.receiveToken]=[state.receiveToken,state.payToken];state.customPair=true;$('size').value='';resetQuote();updateSide();refreshAccount();};
 
@@ -366,7 +368,7 @@ document.querySelectorAll('[data-interval]').forEach(b=>b.onclick=()=>{state.int
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 document.querySelectorAll('header [data-page]').forEach(b=>b.onclick=()=>{location.hash='/'+(b.dataset.page==='trade'?'trade':b.dataset.page);if(state.screen==='exchange')page(b.dataset.page);});
 document.querySelectorAll('[data-mobile]').forEach(b=>b.onclick=()=>mobile(b.dataset.mobile));
-window.addEventListener('stockline:disconnect',()=>{resetQuote();updateSide();renderAccount();});
+window.addEventListener('stockline:disconnect',()=>{pickerBalances.clear();pickerBalanceAccount=null;pickerBalanceTime=0;resetQuote();updateSide();renderAccount();});
 window.addEventListener('offline',()=>{invalidate();connection('Offline');report(new Error('Network offline.'));});
 window.addEventListener('online',()=>{connection('Reconnecting');load();});
 setInterval(()=>{
