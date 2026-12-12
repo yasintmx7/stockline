@@ -39,7 +39,20 @@ function mobile(view,preserve=false){
 function page(next){state.page=next;document.querySelector('main').dataset.page=next;document.querySelectorAll('header [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===next));$('liquidity-panel').hidden=next!=='liquidity';if(next==='portfolio'){setTab('portfolio');mobile('account',true);}else if(next==='liquidity'){renderPools();mobile('liquidity',true);}else mobile('chart',true);}
 
 
-function assetMark(m){const label=String(m?.symbol||'?').replace(/[^a-z0-9]/gi,'').slice(0,3).toUpperCase()||'?';const tone=m?.category==='stock'?'stock':m?.symbol==='USDC'?'cash':'crypto';return '<span class="asset-mark '+tone+'" aria-hidden="true">'+esc(label)+'</span>';}
+let batchPricing=false;
+async function refreshMarketPrices(g=state.generation){
+ if(batchPricing||!state.markets.length||document.hidden||!navigator.onLine)return;
+ batchPricing=true;try{
+ const addresses=[...new Set(state.markets.map(m=>m.contract_address?.toLowerCase()).filter(a=>a&&isAddress(a)))];
+ const groups=[];for(let i=0;i<addresses.length;i+=30)groups.push(addresses.slice(i,i+30));
+ for(let i=0;i<groups.length;i+=3){if(g!==state.generation)return;
+ const results=await Promise.allSettled(groups.slice(i,i+3).map(tokens=>json('/api/prices?'+new URLSearchParams({tokens:tokens.join(',')}))));
+ if(g!==state.generation)return;
+ for(const result of results){if(result.status!=='fulfilled')continue;const {prices,retrieved}=result.value;for(const m of state.markets){const row=prices?.[m.contract_address.toLowerCase()];if(!row||m===state.selected&&state.marketTime>0)continue;m.marketPrice=row.price;m.change=row.change;m.volume=row.volume;m.listPriceAt=retrieved;}}
+ list();if(i+3<groups.length)await new Promise(resolve=>setTimeout(resolve,350));}
+ }finally{batchPricing=false;}
+}
+function assetMark(m){const symbol=String(m?.symbol||'?');const label=(m?.category==='stock'?symbol.replace(/c$/,''):symbol).replace(/[^a-z0-9]/gi,'').slice(0,4).toUpperCase()||'?';const tone=m?.category==='stock'?'stock':m?.symbol==='USDC'?'cash':'crypto';return '<span class="asset-mark '+tone+'" aria-hidden="true">'+esc(label)+'</span>';}
 function list(){
   const query=$('search').value.toLowerCase();
   const visible=state.markets.filter(m=>(state.category==='all'||state.category===m.category)&&(!state.favoritesOnly||favorites.has(m.contract_address.toLowerCase()))&&(m.symbol+' '+m.name).toLowerCase().includes(query));
@@ -58,7 +71,7 @@ async function load(){
     const stocks=results[0].status==='fulfilled'?results[0].value:[];
     state.markets=[...stocks.filter(t=>!t.paused_features?.includes(0)).map(t=>({...t,category:'stock'})),...CRYPTO,...stored('stockline.base.imports',[]).filter(t=>isAddress(t.contract_address)&&Number.isInteger(t.decimals)&&t.decimals>=0&&t.decimals<=36&&!CRYPTO.some(c=>c.contract_address.toLowerCase()===t.contract_address.toLowerCase()))];
     const rank=m=>({NVDAc:0,AAPLc:1,TSLAc:2,COINc:3,WETH:4,cbBTC:5,AERO:6})[m.symbol]??100;
-    state.markets.sort((a,b)=>rank(a)-rank(b)||a.symbol.localeCompare(b.symbol));list();
+    state.markets.sort((a,b)=>rank(a)-rank(b)||a.symbol.localeCompare(b.symbol));list();void refreshMarketPrices(g);
     await select(state.markets.find(m=>m.contract_address===remember)||state.markets[0]);
     if(results[0].status==='rejected')report(new Error('Stock registry unavailable. Crypto markets remain available; retry to reload stocks.'));else $('error-banner').hidden=true;
   }catch(e){connection('Connection error');if(!state.markets.length)$('markets').innerHTML='<p class="empty">Markets unavailable. Use Retry to reconnect.</p>';report(e);}
@@ -377,3 +390,4 @@ setInterval(async()=>{
 },10000);
 siteRoute();
 load();
+setInterval(()=>{if(state.screen==='exchange'&&!state.busy)void refreshMarketPrices();},60000);
