@@ -1,48 +1,60 @@
 # Stockline
 
-Wallet-signed trading terminal. No simulated balances, candles, or fills.
+A branded, non-custodial **Base spot trading terminal**. Users review a real route, approve an exact sell amount when needed, and sign settlement transactions from their own wallets. Existing Base liquidity powers execution; Stockline does not currently deploy its own pools, vault, matching engine or leveraged protocol.
 
 ## Run
 
-Requires Node.js 22+.
+Node.js 22+:
 
 ```powershell
 npm install
-Copy-Item .env.example .env
-# Set ZEROX_API_KEY in .env (never put it in client code).
 npm run dev
 ```
 
-Open http://localhost:3000. Production: `npm run build`, then `npm start`. The server binds to localhost; use an HTTPS reverse proxy to publish it.
+Open http://localhost:3000. No trading API key is required. Optionally copy `.env.example` to `.env` and set `BASE_RPC_URL` to a dedicated Base endpoint for higher capacity. Public Base RPCs are used otherwise. Never prefix a private RPC URL with `VITE_`.
 
-## Deploy to Vercel
+Production: `npm run build`, then `npm start`. The standalone server binds to localhost; use HTTPS hosting/reverse proxy for public access.
 
-Import the repository using the Vite preset and root directory `./`. Build command: `npm run build`; output directory: `dist`. `vercel.json` supplies these defaults. The `api/` entrypoints deploy the shared backend as Vercel Functions; the standalone local server is not used in production on Vercel.
+## Vercel
 
-Add `ZEROX_API_KEY` as a server-side environment variable in Vercel for spot quotes. Do not prefix it with `VITE_`. Perpetual market data does not require this key. After deployment, check `/api/status` and `/api/stocks` before attempting any trades. Redeploy after changing environment variables.
+Import using the **Vite** preset, root `./`, build `npm run build`, output `dist`. `vercel.json` supplies these settings, and the `api/` entrypoints deploy the server endpoints as functions. No `ZEROX_API_KEY` is used. Optional `BASE_RPC_URL` belongs in server environment variables. Redeploy after changing environment variables.
 
-## Execution
+After deploying, check `/api/status`, `/api/stocks` and the market page. A deployment is not a verified funded trade.
 
-- Spot: Coinbase public token registry, Base wallet balances, 0x AllowanceHolder quotes, 0.5% slippage, exact-amount approvals and wallet-signed swaps. Re-review after approval to refresh the quote. Requires a server-side 0x API key, liquid markets, eligible wallet, USDC and Base ETH for gas.
-- Perpetuals: live XYZ HIP-3 market discovery, candles, order books, positions, open orders, cancellation, isolated leverage, market IOC and GTC limit orders through the Hyperliquid SDK. Uses Hyperliquid mainnet, not Base. Requires a separately funded XYZ account and an eligible Hyperliquid user. The funding link opens the venue; no bridge or deposit implementation is included.
-- Wallet: injected EVM provider, such as MetaMask. Keys never enter the app. No builder fee is configured.
-- Spot reference NAV is not a live execution price. No stock chart is invented when historical data is unavailable. Quantities settle as raw tokens, not share equivalents.
+## Execution routes
 
-## Terminal features
+| Mode | How it works | Dependencies |
+| --- | --- | --- |
+| Auto | Keyless KyberSwap public route and transaction-build endpoints; execution uses its allowlisted Base router and underlying pools | Public routing API + Base RPC |
+| Direct | Discover pools through verified factories, simulate onchain quoter calls, and construct router calldata locally | Base RPC; no trading quote API |
 
-- Candles: 5m, 15m, 1h, 4h and daily, with OHLC/volume hover data and responsive canvas sizing.
-- Live data: public WebSocket order book and actual trade stream, reconnect backoff, heartbeat, stale-data age and offline warnings. Venue metadata and account data refresh periodically.
-- Positions: full / 50% / 25% reduce-only IOC closes; isolated collateral additions and removals; reduce-only TP/SL trigger exits. Every action has a fresh-state review and wallet signing step. Quantity changes invalidate a management review. Separate TP and SL orders are not OCO; remaining exits must be reviewed after closing.
-- Portfolio: XYZ equity, gross exposure, margin utilization, unrealized P&L and allocations. Spot scans listed stock-token balances on Base and excludes missing or stale NAV from the priced subtotal.
-- History: recent venue account fills (subject to the venue's 2,000-fill window). Spot history covers confirmed app swaps stored in the current browser; no external cost basis is inferred.
-- Costs: account taker fee estimate including deployer scale and growth mode, signed funding estimate, spot gas and minimum output, and tier-aware liquidation estimate for new isolated positions. Estimates do not replace venue results. Existing-position liquidation is shown from account data.
-- Favorites persist in browser storage, with separate spot and perpetual identities. Phone layouts provide Markets, Chart, Account and Trade sections.
-- US reference session uses scheduled NYSE hours, standard holidays and common early closes with New York DST. It does not claim actual exchange status or cover exceptional closures, and is not an asset-specific calendar for foreign equities, commodities or FX.
+Direct supports Uniswap V3 and three documented Aerodrome Slipstream factory/router generations. It searches configured fee/tick-spacing tiers for direct paths and same-protocol paths through WETH. It compares output among scanned paths, not every possible pool or gas-adjusted route. Cross-protocol, V4 and other liquidity may be accessible through Auto. If Auto fails, the backend attempts Direct.
 
-## Validation and launch requirements
+The client and server decode router calldata and bind token addresses, amount, recipient, minimum output and approval target to the reviewed trade. Unknown routers, fee-bearing aggregator calldata, embedded permits, partial-fill aggregator routes and native ETH value are rejected. This version trades ERC-20 assets against USDC; use WETH for wrapped ETH exposure. Approval uses an exact amount and requires a fresh review afterward. Quotes expire after 20 seconds in the interface. Direct transactions include a deadline; executable minimum output protects against adverse price movement. Eligible token transfers and sufficient liquidity are still required.
 
-`npm test` checks order precision, slippage cap direction, raw-unit amounts, partial close quantities, exit trigger direction, maintenance-tier liquidation estimates, fees, venue errors and market calendars. `npm run build` checks bundling. A successful build does not verify funded execution. Independently test actual quotes, approvals, fills, rejections, cancellation, partial closes, margin changes and TP/SL using an eligible wallet before public launch. This is an unaudited integration, not a custom matching engine or audited exchange protocol.
+## Market and account data
 
-Before public operation implement applicable jurisdiction and eligibility enforcement for the selected issuers and venues, production rate limits, monitoring, a persistent trade index and appropriate hosting security. The current app displays eligibility information but does not enforce location restrictions. No claims of public launch readiness are made.
+- Coinbase public registry supplies stock-token addresses, raw-unit decimals and issuer reference data. Presence in the registry does not imply executable liquidity.
+- DexScreener supplies pool discovery, reference prices, liquidity and volume. GeckoTerminal supplies historical pool candles and confirmed swaps. Both are public keyless data services; rate limits and missing coverage are possible. Their failure does not inherently prevent a separately quoted swap.
+- Five candle intervals, favorites, token filtering, slippage settings, portfolio and mobile sections are included. No central order book, perpetuals, funding or liquidation UI is presented.
+- Base balances are read onchain. Portfolio subtotal excludes assets with unavailable/stale pricing. USDC is shown at nominal dollar value; this is not a guarantee of its market price. No cost basis or spot P&L is invented.
+- Confirmed app swaps are stored in this browser, scoped to the wallet address, with BaseScan receipts. Received quantities come from matching token Transfer logs. This is not a complete wallet index.
+- The liquidity page shows existing pools and links to their protocols for LP management. It does not offer a Stockline LP token or guaranteed yield.
+- US session labels describe scheduled NYSE hours and standard holidays, not actual market availability or exceptional closures. Pool trading and token policies may differ.
 
-References: https://docs.base.org/sdks/tokenized-stocks/overview · https://docs.0x.org/docs/introduction/quickstart/swap-tokens-with-0x-swap-api · https://github.com/nktkas/hyperliquid
+## Validation
+
+`npm test` checks exact raw-unit amounts, minimum output, path encoding, calldata binding, approval target restrictions, NAV freshness and session times. `npm run build` checks frontend bundling.
+
+During development, public keyless buy quotes for NVDAc, AAPLc and TSLAc were checked. Both Auto and Direct USDC/WETH quotes were also checked, including decoded transaction fields. No funded-wallet approvals or swaps were signed or broadcast by the assistant. Quotes and builds do not prove a funded transaction will succeed.
+
+Before public operation, verify eligible-wallet buy/sell execution, approvals, insufficient balances, liquidity failures and receipts end to end. Apply appropriate jurisdiction/issuer restrictions, capacity planning, monitoring and security review. In-memory caching and request limits are best-effort per process, not a distributed production rate limiter. Private keys are never requested by the app.
+
+## Contract references
+
+- [Uniswap Base deployments](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments)
+- [Aerodrome Slipstream deployments and router interfaces](https://github.com/aerodrome-finance/slipstream)
+- [KyberSwap router deployments](https://docs.kyberswap.com/developer-guide/aggregator-api/contracts)
+- [Base stock registry](https://docs.base.org/sdks/tokenized-stocks/overview)
+
+Routing addresses are pinned in `lib/contracts.js`; provider calldata must pass `lib/swap-validation.js`. This is an exchange frontend integration, not an audited standalone exchange protocol.

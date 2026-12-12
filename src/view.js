@@ -1,65 +1,13 @@
-export const template = `
-<header>
-  <a class="brand" href="/">▰ <span>stockline</span><small>EXCHANGE</small></a>
-  <nav aria-label="Trading venue"><button id="perps" class="active">Perpetuals</button><button id="spot">Spot</button></nav>
-  <span class="network" id="network">Hyperliquid mainnet</span>
-  <span id="connection" class="connection" role="status">Connecting</span>
-  <button id="connect" class="primary">Connect wallet ↗</button>
-</header>
-<div class="notice">Spot settles on Base · Perpetuals execute on Hyperliquid with a separately funded account.</div>
-<div id="error-banner" role="alert" hidden><span id="error-message"></span><button id="retry">Retry data ↻</button><button id="dismiss-error" aria-label="Dismiss error">×</button></div>
-<div class="mobile-nav" aria-label="Mobile sections"><button data-mobile="markets">Markets</button><button data-mobile="chart" class="active">Chart</button><button data-mobile="account">Account</button><button data-mobile="trade">Trade</button></div>
-<main data-mobile-view="chart">
-  <aside id="market-panel">
-    <div class="section-title">Markets <span id="count">—</span></div>
-    <input id="search" placeholder="Search markets…" aria-label="Search markets">
-    <div class="filter-row"><button id="all-markets" class="active">All markets</button><button id="favorites-filter">★ Favorites</button></div>
-    <div class="list-head"><span>Market</span><span>Price / 24h</span></div>
-    <div id="markets" class="market-list">Loading live markets…</div>
-    <div class="aside-note">Your keys. Your trades.<br><span>Wallet-signed execution.</span></div>
-  </aside>
-  <section class="terminal">
-    <div class="ticker"><div><small id="venue">HYPERLIQUID / XYZ</small><h1 id="symbol">Select a market</h1></div><div><small id="price-label">Mark price</small><strong id="price">—</strong></div><div><small>24h change</small><strong id="change">—</strong></div><div><small>24h volume</small><strong id="volume">—</strong></div><div><small>Funding / hour</small><strong id="funding">—</strong></div></div>
-    <div class="session-bar"><span id="session"></span><span id="reference-time">Reference timestamp unavailable</span></div>
-    <div class="chart-head"><span>Price chart</span><div class="intervals" role="group" aria-label="Chart interval"><button data-interval="5m">5m</button><button data-interval="15m">15m</button><button data-interval="1h" class="active">1h</button><button data-interval="4h">4h</button><button data-interval="1d">1D</button></div><button id="refresh">Refresh ↻</button></div>
-    <div class="chart-wrap"><canvas id="chart" role="img" aria-label="Candlestick price chart"></canvas><div id="chart-empty">Fetching market data…</div><div id="chart-tooltip" hidden></div></div>
-    <div class="market-depth"><section><div class="section-title">Order book <small id="book-age">Waiting</small></div><div class="list-head"><span>Price</span><span>Size</span></div><div id="book" class="book empty">Select a market.</div></section><section><div class="section-title">Recent trades <small>Actual venue fills</small></div><div class="list-head"><span>Price / quantity</span><span>Time</span></div><div id="trades" class="trade-feed empty">Waiting for trades…</div></section></div>
-    <section class="account-panel" id="account-panel"><div class="account-heading"><div class="account-tabs" role="tablist" aria-label="Account data"><button data-tab="positions" role="tab" aria-selected="true">Positions</button><button data-tab="orders" role="tab" aria-selected="false">Orders</button><button data-tab="portfolio" role="tab" aria-selected="false">Portfolio</button><button data-tab="history" role="tab" aria-selected="false">History</button></div><button id="account-refresh" aria-label="Refresh account">↻</button></div><div id="account-summary" class="account-summary"></div><div id="positions" class="empty" role="tabpanel">Connect a wallet to view your account.</div></section>
-  </section>
-  <section class="ticket" id="trade-panel">
-    <div class="section-title">Place order <span class="live">● MAINNET</span></div>
-    <div class="segments"><button id="buy" class="active">Buy / Long</button><button id="sell">Sell / Short</button></div>
-    <label for="order-type">Order type</label><select id="order-type"><option value="market">Market</option><option value="limit">Limit</option></select>
-    <div id="limit-wrap" hidden><label for="limit-price">Limit price</label><input id="limit-price" inputmode="decimal" placeholder="0.00"></div>
-    <label for="size" id="size-label">Size (contract quantity)</label><input id="size" inputmode="decimal" placeholder="0.00"><div class="muted" id="size-help">Perpetual contract quantity</div>
-    <div id="leverage-wrap"><label for="leverage">Isolated leverage</label><select id="leverage"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="5">5×</option></select></div>
-    <label id="reduce-wrap" class="check"><input id="reduce" type="checkbox"> Reduce only</label>
-    <div class="summary">
-      <div><span>Execution</span><b id="execution">Hyperliquid / XYZ</b></div>
-      <div><span>Slippage cap</span><b>0.50%</b></div>
-      <div><span>Estimated notional</span><b id="notional">—</b></div>
-      <div><span>Minimum received</span><b id="minimum">—</b></div>
-      <div><span>Trading fee estimate</span><b id="fee-preview">Review to calculate</b></div>
-      <div><span>Network gas</span><b id="gas-preview">—</b></div>
-      <div><span>Hourly funding estimate</span><b id="funding-preview">—</b></div>
-      <div><span>Est. liquidation price</span><b id="liq-preview">—</b></div>
-    </div>
-    <p class="fine" id="cost-note">Estimates depend on fills and funding. Liquidation preview applies only to a new isolated position.</p>
-    <button class="primary action" id="review">Review order</button><button class="primary action" id="submit" hidden>Sign & submit</button>
-    <p id="quote-expiry" class="muted"></p><p id="status" role="status" aria-live="polite">Connect your wallet to trade.</p>
-    <a id="fund-link" href="https://app.hyperliquid.xyz/" target="_blank" rel="noreferrer">Fund / manage Hyperliquid account ↗</a>
-    <p class="fine">Availability depends on jurisdiction and venue eligibility. Raw token quantities can differ from underlying shares. NAV is a reference, not an execution quote.</p>
-  </section>
-</main>
-<footer><span>STOCKLINE / NON-CUSTODIAL TRADING</span><span id="updated">Waiting for live data</span></footer>
-<dialog id="manage-dialog" aria-labelledby="manage-title">
-  <div class="section-title"><h2 id="manage-title">Manage position</h2><button id="manage-close" aria-label="Close dialog">×</button></div>
-  <p id="manage-description" class="muted"></p>
-  <form id="manage-form">
-    <div id="close-fields" hidden><label for="close-percent">Position to close</label><select id="close-percent"><option value="100">100% — full close</option><option value="50">50%</option><option value="25">25%</option></select></div>
-    <div id="margin-fields" hidden><label for="margin-direction">Margin change</label><select id="margin-direction"><option value="add">Add collateral</option><option value="remove">Remove collateral</option></select><label for="margin-amount">Amount (USD collateral value)</label><input id="margin-amount" inputmode="decimal" placeholder="0.00"></div>
-    <div id="stop-fields" hidden><label for="stop-kind">Exit type</label><select id="stop-kind"><option value="sl">Stop-loss</option><option value="tp">Take-profit</option></select><label for="stop-price">Trigger price</label><input id="stop-price" inputmode="decimal" placeholder="0.00"><p class="fine">Reduce-only market trigger for the current position quantity. Triggers are not guaranteed fills. Separate TP and SL orders are not OCO; review remaining orders after closing.</p></div>
-    <button class="primary action" id="manage-review" type="submit">Review action</button>
-  </form>
-  <div id="manage-preview" class="review-box" hidden></div><p id="manage-status" role="status"></p><button class="primary action" id="manage-submit" hidden>Sign action in wallet</button>
-</dialog>`;
+export const template=`
+<header><a class="brand" href="/">▰ <span>stockline</span><small>EXCHANGE</small></a><nav aria-label="Main navigation"><button data-page="trade" class="active">Trade</button><button data-page="portfolio">Portfolio</button><button data-page="liquidity">Liquidity</button></nav><span class="network">● Base mainnet</span><span id="connection" class="connection" role="status">Connecting</span><button id="connect" class="primary">Connect wallet ↗</button></header>
+<div class="notice"><span>ONCHAIN SPOT</span> Buy and sell from your wallet. Liquidity from Base pools. <span class="notice-right">No trading API key required</span></div>
+<div id="error-banner" role="alert" hidden><span id="error-message"></span><button id="retry">Retry ↻</button><button id="dismiss-error" aria-label="Dismiss error">×</button></div>
+<div class="mobile-nav"><button data-mobile="markets">Markets</button><button data-mobile="chart" class="active">Chart</button><button data-mobile="account">Account</button><button data-mobile="trade">Trade</button></div>
+<main data-mobile-view="chart" data-page="trade">
+<aside id="market-panel"><div class="section-title">Markets <span id="count">—</span></div><input id="search" aria-label="Search markets" placeholder="Search ticker or company…"><div class="filter-row"><button data-category="all" class="active">All</button><button data-category="stock">Stocks</button><button data-category="crypto">Crypto</button><button id="favorites-filter" aria-pressed="false">★</button></div><div class="list-head"><span>Asset</span><span>USD / 24h</span></div><div id="markets" class="market-list">Loading Base assets…</div><div class="aside-note">Trade on your terms.<br><span>Your wallet. Onchain settlement.</span></div></aside>
+<section class="terminal"><div class="trade-content"><div class="ticker"><div><small>BASE / SPOT</small><h1 id="symbol">Select a market</h1></div><div><small>Pool market price</small><strong id="price">—</strong></div><div><small>24h change</small><strong id="change">—</strong></div><div><small>24h volume*</small><strong id="volume">—</strong></div></div><div class="session-bar"><span id="session"></span><span id="reference-time">Checking liquidity…</span></div><div class="chart-head"><span>Price chart</span><div class="intervals" role="group" aria-label="Chart interval"><button data-interval="5m">5m</button><button data-interval="15m">15m</button><button data-interval="1h" class="active">1h</button><button data-interval="4h">4h</button><button data-interval="1d">1D</button></div><button id="refresh">Refresh ↻</button></div><div class="chart-wrap"><canvas id="chart" role="img" aria-label="Candlestick price chart"></canvas><div id="chart-empty">Select an asset to load actual pool candles.</div><div id="chart-tooltip" hidden></div></div><div class="market-depth"><section><div class="section-title">Liquidity routes <small id="pool-count">Checking</small></div><div id="routes" class="route-list empty">Discovering pools…</div><p class="fine">*Price, volume and candles refer to the displayed pool. Displayed pool liquidity is not a guarantee of an executable trade.</p></section><section><div class="section-title">Recent swaps <small id="trade-source">Confirmed pool trades</small></div><div id="trades" class="trade-feed empty">Loading real trades…</div></section></div></div>
+<section class="account-panel" id="account-panel"><div class="account-heading"><div class="account-tabs" role="tablist" aria-label="Account data"><button data-tab="balances" role="tab" aria-selected="true">Balances</button><button data-tab="portfolio" role="tab" aria-selected="false">Portfolio</button><button data-tab="history" role="tab" aria-selected="false">History</button></div><button id="account-refresh" aria-label="Refresh account">↻</button></div><div id="account-summary" class="account-summary"></div><div id="positions" class="empty" role="tabpanel">Connect your wallet to see Base balances.</div></section>
+<section id="liquidity-panel" class="liquidity-panel" hidden><div class="section-title"><h2>Liquidity on Base</h2><span>Existing AMM pools</span></div><p class="empty">Stockline routes trades into existing pools. You can provide liquidity through the pool's protocol and earn its fees; capital is at risk. This screen does not create a Stockline vault or promise yield.</p><div id="liquidity-pools"></div><div class="liquidity-explainer"><h3>Where liquidity comes from</h3><p>Liquidity providers deposit assets into pools. Traders exchange against those assets. More depth generally allows larger orders with less price impact.</p><a href="https://app.uniswap.org/positions" target="_blank" rel="noreferrer">Manage Uniswap liquidity ↗</a><a href="https://aerodrome.finance/liquidity" target="_blank" rel="noreferrer">Manage Aerodrome liquidity ↗</a></div></section>
+</section>
+<section class="ticket" id="trade-panel"><div class="section-title">Place order <span class="live">● BASE SPOT</span></div><div class="segments"><button id="buy" class="active">Buy</button><button id="sell">Sell</button></div><div class="order-kind">Market swap <span>Wallet settlement</span></div><label for="size" id="size-label">Spend (USDC)</label><div class="amount-field"><input id="size" inputmode="decimal" placeholder="0.00"><button id="max">MAX</button></div><div class="balance-line"><span id="balance-label">Connect to see balance</span><span id="input-token">USDC</span></div><label for="route-provider">Route selection</label><select id="route-provider"><option value="auto">Auto · all supported liquidity</option><option value="direct">Direct · Uniswap / Aerodrome</option></select><div class="ticket-settings"><label for="slippage">Slippage</label><select id="slippage"><option value="10">0.10%</option><option value="50" selected>0.50%</option><option value="100">1.00%</option><option value="300">3.00%</option></select></div><div class="summary"><div><span>Expected received</span><b id="output">—</b></div><div><span>Minimum received</span><b id="minimum">—</b></div><div><span>Execution route</span><b id="execution">Review to discover</b></div><div><span>Network gas estimate</span><b id="gas-preview">—</b></div><div><span>Stockline fee</span><b>0%</b></div><div><span>Token approval</span><b id="allowance">—</b></div></div><div id="route-preview" class="route-preview" hidden></div><p class="fine">Pool fees are included in the quote. Gas is separate. Auto uses KyberSwap's public routing API; Direct reads deployed pool contracts through Base RPC.</p><button class="primary action" id="review">Review swap</button><button class="primary action" id="submit" hidden>Sign swap in wallet</button><p id="quote-expiry" class="muted"></p><p id="status" role="status" aria-live="polite">Select an asset and enter an amount to review a real quote.</p><div class="asset-details"><span id="asset-type">Token information</span><p id="nav-info">Reference NAV is not an execution price.</p><a id="asset-link" target="_blank" rel="noreferrer">View token contract ↗</a></div><p class="fine">Trading depends on liquidity and token transfer eligibility. This release supports spot swaps; it does not offer leveraged contracts or a central order book.</p></section>
+</main><footer><span>STOCKLINE / YOUR WALLET. BASE SETTLEMENT.</span><span id="updated">Waiting for live data</span></footer>`;
