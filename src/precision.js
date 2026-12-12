@@ -9,6 +9,6 @@ export function perpSize(value, decimals) {
   if(!/^\d+(\.\d+)?$/.test(value)) throw new Error('Invalid quantity');
   const [whole,fraction='']=value.split('.');
   if(fraction.length>decimals) throw new Error(`This market supports ${decimals} quantity decimals`);
-  if(Number(value)<=0)throw new Error('Quantity must be positive');
+  if(!Number.isFinite(Number(value))||Number(value)<=0)throw new Error('Quantity must be a finite positive number');
   return whole+(fraction?'.'+fraction:'');
 }
