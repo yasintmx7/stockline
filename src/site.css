@@ -115,3 +115,21 @@ body[data-screen="trade"] .app-header{background:#11171d}
   .ticker-stats{gap:5px}.ticker-stats>div{padding:8px 5px}
   .intervals button{min-width:35px}.account-tabs{gap:10px}
 }
+
+/* Market context and quick access controls */
+.stock-reference{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 20px;border-top:1px solid var(--line);background:#11191e}
+.stock-reference>div{display:grid;gap:7px;min-width:0}.stock-reference span{font-size:11px;color:var(--muted)}.stock-reference strong{font:14px var(--mono);overflow-wrap:anywhere}.stock-reference p{grid-column:1/-1;font-size:11px;color:var(--muted);line-height:1.6}
+.market-quick-actions{display:none}#ticket-market{margin-top:5px;max-width:190px;overflow-wrap:anywhere}
+#chart-fit{font-size:20px;line-height:1}
+@media(max-width:760px){
+.market-quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 16px 18px}
+.market-quick-actions button{min-height:48px;border-radius:9px;font-size:13px;font-weight:700;background:#7de6bd;color:#10271d}
+.market-quick-actions #quick-sell{background:#3a242c;color:#ffc2cc;border:1px solid #74434f}
+.stock-reference{padding:16px}
+.chart-head .intervals{flex:1 1 100%;order:2}
+.chart-head #chart-fit,.chart-head #refresh{order:1}
+.chart-head #chart-fit{margin-left:auto}
+.chart-head #refresh{margin-left:0}
+.chart-head .chart-title{display:flex}
+#ticket-market{max-width:210px}
+}
