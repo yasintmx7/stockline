@@ -133,3 +133,6 @@ body[data-screen="trade"] .app-header{background:#11171d}
 .chart-head .chart-title{display:flex}
 #ticket-market{max-width:210px}
 }
+
+/* Market filters, indicators and history export */
+.market-sort{display:flex;align-items:center;gap:8px;padding:12px 14px 0;color:var(--muted);font-size:10px}.market-sort select{min-width:0;width:auto;flex:1;min-height:32px;padding:4px 6px;font-size:11px}.market-sort label{white-space:nowrap}.market-sort-note{padding:7px 14px 0;color:var(--muted);font-size:10px;line-height:1.5}.chart-indicators{display:flex;flex-wrap:wrap;gap:6px;padding:0 20px 10px}.chart-indicators button,.history-toolbar button{border:1px solid var(--line);border-radius:7px;padding:7px 10px;color:var(--muted);font-size:11px}.chart-indicators button[aria-pressed=true]{background:#21382e;color:var(--accent);border-color:#426854}.history-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px;font-size:11px;color:var(--muted)}.history-toolbar button{color:var(--accent);white-space:nowrap}.history-toolbar button:disabled{opacity:.45}@media(max-width:760px){.market-sort{padding:12px 18px 0;font-size:12px}.market-sort select{min-height:44px;font-size:16px}.market-sort-note{padding-inline:18px}.chart-indicators{padding-inline:16px}.chart-indicators button,.history-toolbar button{min-height:44px;font-size:12px}}
