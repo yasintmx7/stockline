@@ -25,17 +25,18 @@ After deploying, check `/api/status`, `/api/stocks` and the market page. A deplo
 
 | Mode | How it works | Dependencies |
 | --- | --- | --- |
-| Auto | Keyless KyberSwap public route and transaction-build endpoints; execution uses its allowlisted Base router and underlying pools | Public routing API + Base RPC |
+| Auto | Compare keyless KyberSwap routes with direct pool quotes; choose estimated net output when comparable gas data exists | Public routing API + Base RPC |
 | Direct | Discover pools through verified factories, simulate onchain quoter calls, and construct router calldata locally | Base RPC; no trading quote API |
 
-Direct supports Uniswap V3 and three documented Aerodrome Slipstream factory/router generations. It searches configured fee/tick-spacing tiers for direct paths and same-protocol paths through WETH. It compares output among scanned paths, not every possible pool or gas-adjusted route. Cross-protocol, V4 and other liquidity may be accessible through Auto. If Auto fails, the backend attempts Direct.
+Direct supports Uniswap V3 and three documented Aerodrome Slipstream factory/router generations. It searches configured fee/tick-spacing tiers for direct paths and same-protocol paths through WETH and USDC, with a bounded scan of up to 160 paths. Direct picks the highest output among scanned paths. Auto compares both engines using estimated output minus network gas where USD estimates are available, otherwise exact raw token output. Approval gas and Base L1 data fees may be excluded; this is not a guarantee of the best route across every pool. Cross-protocol, V4 and other liquidity may be accessible through Auto. If one engine fails, Auto can use the other.
 
-The client and server decode router calldata and bind token addresses, amount, recipient, minimum output and approval target to the reviewed trade. Unknown routers, fee-bearing aggregator calldata, embedded permits, partial-fill aggregator routes and native ETH value are rejected. This version trades ERC-20 assets against USDC; use WETH for wrapped ETH exposure. Approval uses an exact amount and requires a fresh review afterward. Quotes expire after 20 seconds in the interface. Direct transactions include a deadline; executable minimum output protects against adverse price movement. Eligible token transfers and sufficient liquidity are still required.
+The client and server decode router calldata and bind token addresses, amount, recipient, minimum output and approval target to the reviewed trade. Unknown routers, fee-bearing aggregator calldata, embedded permits, partial-fill aggregator routes and native ETH value are rejected. Both sell and receive assets are selectable ERC-20 tokens on Base; use WETH for wrapped ETH exposure. Contract-address import reads name, symbol and decimals onchain, requires explicit import, and persists locally. Metadata is not token verification. Unsupported contracts, transfer taxes/restrictions or missing liquidity can prevent execution. Approval uses an exact amount and requires a fresh review afterward. Quotes expire after 20 seconds in the interface. Direct transactions include a deadline; executable minimum output protects against adverse price movement. Eligible token transfers and sufficient liquidity are still required.
 
 ## Market and account data
 
 - Coinbase public registry supplies stock-token addresses, raw-unit decimals and issuer reference data. Presence in the registry does not imply executable liquidity.
 - DexScreener supplies pool discovery, reference prices, liquidity and volume. GeckoTerminal supplies historical pool candles and confirmed swaps. Both are public keyless data services; rate limits and missing coverage are possible. Their failure does not inherently prevent a separately quoted swap.
+- Popular Base crypto/stablecoin addresses are curated from the [CoinGecko Base token list](https://tokens.coingecko.com/base/all.json), alongside stock assets.
 - Five candle intervals, favorites, token filtering, slippage settings, portfolio and mobile sections are included. No central order book, perpetuals, funding or liquidation UI is presented.
 - Base balances are read onchain. Portfolio subtotal excludes assets with unavailable/stale pricing. USDC is shown at nominal dollar value; this is not a guarantee of its market price. No cost basis or spot P&L is invented.
 - Confirmed app swaps are stored in this browser, scoped to the wallet address, with BaseScan receipts. Received quantities come from matching token Transfer logs. This is not a complete wallet index.
@@ -44,7 +45,7 @@ The client and server decode router calldata and bind token addresses, amount, r
 
 ## Validation
 
-`npm test` checks exact raw-unit amounts, minimum output, path encoding, calldata binding, approval target restrictions, NAV freshness and session times. `npm run build` checks frontend bundling.
+`npm test` checks exact raw-unit amounts, minimum output, path encoding, calldata binding, approval target restrictions, NAV freshness, session times and route ranking. `npm run build` checks frontend bundling.
 
 During development, public keyless buy quotes for NVDAc, AAPLc and TSLAc were checked. Both Auto and Direct USDC/WETH quotes were also checked, including decoded transaction fields. No funded-wallet approvals or swaps were signed or broadcast by the assistant. Quotes and builds do not prove a funded transaction will succeed.
 
