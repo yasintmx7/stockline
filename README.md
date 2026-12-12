@@ -15,6 +15,12 @@ npm run dev
 
 Open http://localhost:3000. Production: `npm run build`, then `npm start`. The server binds to localhost; use an HTTPS reverse proxy to publish it.
 
+## Deploy to Vercel
+
+Import the repository using the Vite preset and root directory `./`. Build command: `npm run build`; output directory: `dist`. `vercel.json` supplies these defaults. The `api/` entrypoints deploy the shared backend as Vercel Functions; the standalone local server is not used in production on Vercel.
+
+Add `ZEROX_API_KEY` as a server-side environment variable in Vercel for spot quotes. Do not prefix it with `VITE_`. Perpetual market data does not require this key. After deployment, check `/api/status` and `/api/stocks` before attempting any trades. Redeploy after changing environment variables.
+
 ## Execution
 
 - Spot: Coinbase public token registry, Base wallet balances, 0x AllowanceHolder quotes, 0.5% slippage, exact-amount approvals and wallet-signed swaps. Re-review after approval to refresh the quote. Requires a server-side 0x API key, liquid markets, eligible wallet, USDC and Base ETH for gas.
