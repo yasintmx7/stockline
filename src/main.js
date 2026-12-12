@@ -9,6 +9,9 @@ import {template,walletIcon} from './view.js';
 import {homePage,docsPage,bindSite} from './site.js';
 import {initWalletUI} from './wallet-ui.js';
 
+// Base ERC-8021 attribution for bc_ct7o8qat; copied encoding, no new dependency.
+const BUILDER_DATA_SUFFIX='0x62635f6374376f387161740b0080218021802180218021802180218021';
+const attributedData=data=>data+BUILDER_DATA_SUFFIX.slice(2);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd=n=>n!=null&&Number.isFinite(Number(n))?Number(n).toLocaleString('en-US',{style:'currency',currency:'USD',maximumFractionDigits:4}):'—';
@@ -169,7 +172,7 @@ async function ensureBase(){
   const chainId=await activeProvider().request({method:'eth_chainId'});
   if(Number(chainId)!==8453){try{await activeProvider().request({method:'wallet_switchEthereumChain',params:[{chainId:'0x2105'}]});}catch(e){if(e.code!==4902)throw e;await activeProvider().request({method:'wallet_addEthereumChain',params:[{chainId:'0x2105',chainName:'Base',nativeCurrency:{name:'Ether',symbol:'ETH',decimals:18},rpcUrls:['https://mainnet.base.org'],blockExplorerUrls:['https://basescan.org']}]});}}
   if(Number(await activeProvider().request({method:'eth_chainId'}))!==8453)throw new Error('Switch your wallet to Base mainnet.');
-  state.wallet=createWalletClient({account:state.account,chain:base,transport:custom(activeProvider())});
+  state.wallet=createWalletClient({account:state.account,chain:base,transport:custom(activeProvider()),dataSuffix:BUILDER_DATA_SUFFIX});
 }
 function tokensForBalance(){const m=state.selected;return [{contract_address:USDC,symbol:'USDC',name:'USD Coin',decimals:6,category:'stable'},...(state.tab==='portfolio'?state.markets:[m,state.payToken,state.receiveToken].filter(Boolean))].filter((t,i,a)=>a.findIndex(v=>v.contract_address.toLowerCase()===t.contract_address.toLowerCase())===i);}
 async function refreshAccount(){
@@ -267,7 +270,7 @@ async function review(){
   const [balance,allowance,eth,gasPrice]=await Promise.all([client.readContract({address:sellToken.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[account]}),client.readContract({address:sellToken.contract_address,abi:erc20Abi,functionName:'allowance',args:[account,q.spender]}),client.getBalance({address:account}),client.getGasPrice()]);
   if(version!==state.version||account!==state.account)throw new Error('Wallet or order changed. Review again.');
   if(balance<amount)throw new Error(`Insufficient ${sellToken.symbol} balance.`);if(eth===0n)throw new Error('You need Base ETH to pay network gas.');
-  if(allowance>=amount)await client.call({account,to:q.to,data:q.data,value:0n});
+  if(allowance>=amount)await client.call({account,to:q.to,data:attributedData(q.data),value:0n});
   const needsApproval=allowance<amount;
   state.quote={...q,account,version,selected,sell:sellToken,buy:buyToken,slippageBps,needsApproval,reviewed:Date.now()};
   $('output').textContent=formatUnits(BigInt(q.amountOut),buyToken.decimals)+' '+buyToken.symbol;$('minimum').textContent=formatUnits(BigInt(q.minAmountOut),buyToken.decimals)+' '+buyToken.symbol;$('execution').textContent=q.provider;
@@ -291,10 +294,10 @@ async function submit(){
     status('Approval confirmed. Review again to fetch a fresh swap quote.');await refreshAccount();return;
   }
   if(Date.now()-q.created>20000)throw new Error('Quote expired during wallet checks. Review again.');
-  const simulation=await client.call({account:q.account,to:q.to,data:q.data,value:0n});if(!simulation)throw new Error('Swap simulation did not complete.');
+  const simulation=await client.call({account:q.account,to:q.to,data:attributedData(q.data),value:0n});if(!simulation)throw new Error('Swap simulation did not complete.');
   await assertWallet(q.account);
   if(Date.now()-q.created>20000)throw new Error('Quote expired after simulation. Review again.');
-  const gas=await client.estimateGas({account:q.account,to:q.to,data:q.data,value:0n});
+  const gas=await client.estimateGas({account:q.account,to:q.to,data:attributedData(q.data),value:0n});
   await assertWallet(q.account);
   const hash=await state.wallet.sendTransaction({account:q.account,to:q.to,data:q.data,value:0n,gas:gas*120n/100n});
   status('Swap submitted: '+hash);const receipt=await client.waitForTransactionReceipt({hash});
