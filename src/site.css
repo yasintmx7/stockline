@@ -200,3 +200,40 @@ body[data-screen=home] .home-page{background:#0e1318}.home-hero{display:block;pa
 
 /* Centered token selector, readable wallet balances and consistent row layout */
 #token-picker{position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 28px));max-height:min(620px,calc(100dvh - 32px));padding:20px;background:#141a20;border:1px solid #303b43;border-radius:14px;overflow:hidden}#token-picker[open]{display:flex;flex-direction:column}#token-picker .picker-heading{flex:none;margin-bottom:6px}#token-picker .picker-heading h2{font-size:19px;font-weight:600}#picker-close{width:36px;height:36px;border-radius:7px;display:grid;place-items:center}#token-picker>p{font-size:12px;line-height:1.5;flex:none}#token-search{flex:none;font-size:14px;margin:12px 0 8px;min-height:44px}#token-results{min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#47555e transparent}.picker-token,.picker-native{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:14px;width:100%;min-height:58px;padding:10px 4px;border-bottom:1px solid var(--line);background:transparent}.picker-native>span,.picker-token>span{display:grid;gap:5px;min-width:0}.picker-token>span:first-child,.picker-native>span:first-child{flex:1}.picker-token b,.picker-native b{font-size:13px;font-weight:600}.picker-token small,.picker-native small{font-size:11px;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}.picker-value,.picker-native>span:last-child{text-align:right;max-width:48%;overflow-wrap:anywhere}.picker-token:disabled{opacity:.5;cursor:default}.native-balance-note{font-size:10px;line-height:1.5;color:var(--muted);margin-top:7px;overflow-wrap:anywhere}.native-balance-note[hidden]{display:none}@media(max-width:760px){#token-picker{width:calc(100vw - 24px);max-height:calc(100dvh - 28px);padding:16px}#token-search{font-size:16px}.picker-token,.picker-native{min-height:60px}.picker-token b,.picker-native b{font-size:14px}.native-balance-note{font-size:11px}}
+
+/* Small interaction and typography refinements */
+button,a,input,select{-webkit-tap-highlight-color:transparent}
+button:focus:not(:focus-visible),a:focus:not(:focus-visible){outline:none}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input:focus-visible,select:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+button:disabled{cursor:not-allowed}
+.market-values,.picker-value,.ticker-stats strong,.asset-amount,#output,#minimum,.quote-metrics b,.pool-card strong{font-variant-numeric:tabular-nums}
+.market-row{border-radius:6px}.market-row.selected{background:#182820}
+.picker-token>span:first-child small,.market-name small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#token-picker .picker-heading,#wallet-dialog .picker-heading{gap:12px}
+#token-results,.wallet-providers,.market-list{scrollbar-width:thin;scrollbar-color:#46535c transparent}
+#picker-close,#wallet-close{border:0;background:transparent;color:var(--muted)}
+#picker-close:hover,#wallet-close:hover{background:#222c34;color:var(--text)}
+.ticket .token-badge{min-height:34px;padding:6px 10px;border-radius:7px}
+.ticket .amount-field input{font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+.ticket .amount-field input::placeholder{color:#8998a3;opacity:.8}
+.ticket .receive-card>strong{overflow-wrap:anywhere}
+.ticket .field-heading{gap:8px}.ticket .balance-line{line-height:1.5}
+.ticket .amount-presets button{border-radius:6px}
+.ticket .primary.action{border-radius:8px}
+#status{overflow-wrap:anywhere}
+@media(hover:hover){.picker-token:not(:disabled):hover,.wallet-picker-mode .wallet-providers>button:hover{background:#202a31}.ticket .token-badge:hover{border-color:#608677}.mobile-nav button:hover{color:var(--accent)}}
+@media(max-width:760px){
+.app-header .wallet-button{min-height:44px}
+#picker-close,#wallet-close{min-width:44px;min-height:44px}
+.mobile-nav button{min-width:0;gap:4px}
+.ticket .token-badge{min-height:44px}
+.ticket .reverse-pair{width:44px;height:44px}
+.ticket .amount-field input{font-size:32px}
+.ticket .amount-presets button{min-height:44px}
+.picker-token,.picker-native{gap:10px;padding-inline:2px}
+.picker-token small,.picker-native small{font-size:11px}
+.account-tabs{gap:16px}.account-tabs button{white-space:nowrap}
+.market-quick-actions button{border-radius:8px}
+.hero-product img{max-width:100%}
+}
