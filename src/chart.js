@@ -1,42 +1,36 @@
-export function createChart(canvas, tooltip, format) {
-  let candles=[], points=[];
-  function render(next=candles) {
-    candles=next;
-    const r=canvas.getBoundingClientRect(),d=window.devicePixelRatio||1;
-    canvas.width=Math.max(1,r.width*d);canvas.height=Math.max(1,r.height*d);
-    const x=canvas.getContext('2d');x.scale(d,d);
-    const w=r.width,h=r.height,padding={top:15,bottom:30,right:75,left:10};
-    x.strokeStyle='#1b252e';x.lineWidth=1;
-    for(let i=1;i<6;i++){x.beginPath();x.moveTo(0,h*i/6);x.lineTo(w,h*i/6);x.stroke();}
-    points=[]; if(!candles.length)return;
-    const lo=Math.min(...candles.map(c=>Number(c.l))),hi=Math.max(...candles.map(c=>Number(c.h)));
-    const range=hi-lo||hi*.01||1,plotW=w-padding.left-padding.right,plotH=h-padding.top-padding.bottom;
-    const y=v=>padding.top+(hi-Number(v))/range*plotH;
-    const step=plotW/candles.length;
-    candles.forEach((c,i)=>{
-      const cx=padding.left+(i+.5)*step,bw=Math.max(1,Math.min(9,step*.65));
-      x.strokeStyle=x.fillStyle=Number(c.c)>=Number(c.o)?'#7de6bd':'#f58091';
-      x.beginPath();x.moveTo(cx,y(c.h));x.lineTo(cx,y(c.l));x.stroke();
-      x.fillRect(cx-bw/2,y(Math.max(Number(c.o),Number(c.c))),bw,Math.max(1,Math.abs(y(c.o)-y(c.c))));
-      points.push({x:cx,c});
-    });
-    x.fillStyle='#647483';x.font='9px "IBM Plex Mono", monospace';
-    for(let i=0;i<5;i++)x.fillText(format(hi-range*i/4),w-padding.right+9,padding.top+4+i*plotH/4);
-    const labels=w<450?3:4;
-    for(let i=0;i<labels;i++){
-      const p=points[Math.floor(i*(points.length-1)/(labels-1))];
-      const label=new Date(p.c.t).toLocaleString([],{month:'short',day:'numeric'});
-      x.fillText(label,Math.min(w-padding.right-45,Math.max(8,p.x-20)),h-8);
-    }
-  }
-  canvas.addEventListener('pointermove',e=>{
-    if(!points.length)return;
-    const bounds=canvas.getBoundingClientRect(),position=e.clientX-bounds.left;
-    const near=points.reduce((best,p)=>Math.abs(p.x-position)<Math.abs(best.x-position)?p:best,points[0]);
-    const c=near.c;
-    tooltip.hidden=false;tooltip.textContent=`${new Date(c.t).toLocaleString()} · O ${format(c.o)} · H ${format(c.h)} · L ${format(c.l)} · C ${format(c.c)} · Vol ${c.v}`;
+import {createChart as tradingViewChart,CandlestickSeries,HistogramSeries,ColorType,CrosshairMode,LineStyle} from 'lightweight-charts';
+import {observePrice} from './live-candle.js';
+export function createChart(container,tooltip,format){
+  const chart=tradingViewChart(container,{
+    autoSize:true,layout:{background:{type:ColorType.Solid,color:'#0c1014'},textColor:'#899ba8',fontFamily:'IBM Plex Mono, monospace',fontSize:10,attributionLogo:true},
+    grid:{vertLines:{color:'#182229'},horzLines:{color:'#182229'}},
+    crosshair:{mode:CrosshairMode.Normal},rightPriceScale:{borderColor:'#27333d',scaleMargins:{top:.12,bottom:.23}},
+    timeScale:{borderColor:'#27333d',timeVisible:true,secondsVisible:false,rightOffset:4},
+    localization:{priceFormatter:value=>Number(value).toLocaleString('en-US',{maximumSignificantDigits:8})},
+    handleScroll:{mouseWheel:true,pressedMouseMove:true,horzTouchDrag:true,vertTouchDrag:false},handleScale:{axisPressedMouseMove:true,mouseWheel:true,pinch:true},
   });
-  canvas.addEventListener('pointerleave',()=>{tooltip.hidden=true;});
-  new ResizeObserver(()=>render()).observe(canvas.parentElement);
-  return {render};
+  const candles=chart.addSeries(CandlestickSeries,{upColor:'#7de6bd',downColor:'#f58091',borderVisible:false,wickUpColor:'#7de6bd',wickDownColor:'#f58091',priceFormat:{type:'custom',minMove:.00000001,formatter:value=>Number(value).toLocaleString('en-US',{maximumSignificantDigits:8})}});
+  const volume=chart.addSeries(HistogramSeries,{priceFormat:{type:'volume'},priceScaleId:'volume',lastValueVisible:false,priceLineVisible:false});
+  chart.priceScale('volume').applyOptions({scaleMargins:{top:.82,bottom:0},visible:false});
+  let identity='',reference,observations=[];
+  chart.subscribeCrosshairMove(param=>{
+    const c=param.seriesData.get(candles);if(!c||!param.time||!param.point){tooltip.hidden=true;return;}
+    tooltip.hidden=false;tooltip.textContent=new Date(Number(param.time)*1000).toLocaleString()+' · O '+format(c.open)+' · H '+format(c.high)+' · L '+format(c.low)+' · C '+format(c.close);
+  });
+  function render(rows=[],key=''){
+    tooltip.hidden=true;observations=rows;
+    if(!rows.length){candles.setData([]);volume.setData([]);if(reference){candles.removePriceLine(reference);reference=null;}identity='';return;}
+    const changed=key!==identity;identity=key;
+    candles.setData(rows.map(c=>({time:Math.floor(c.t/1000),open:c.o,high:c.h,low:c.l,close:c.c})));
+    volume.setData(rows.filter(c=>!c.observed).map(c=>({time:Math.floor(c.t/1000),value:c.v,color:c.c>=c.o?'#7de6bd40':'#f5809140'})));
+    if(changed)chart.timeScale().fitContent();
+  }
+  function livePrice(price,timestamp=Date.now(),interval='1h'){
+    if(!identity||!Number.isFinite(price)||price<=0)return;
+    const intervalMs={'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000}[interval];
+    observations=observePrice(observations,price,timestamp,intervalMs);const last=observations.at(-1);if(last)candles.update({time:Math.floor(last.t/1000),open:last.o,high:last.h,low:last.l,close:last.c});
+    if(reference)candles.removePriceLine(reference);
+    reference=candles.createPriceLine({price,color:'#8ecdf0',lineWidth:1,lineStyle:LineStyle.Dashed,axisLabelVisible:true,title:'Live pool'});return last;
+  }
+  return {render,livePrice};
 }

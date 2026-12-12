@@ -18,13 +18,16 @@ function stored(key,fallback){try{const v=JSON.parse(localStorage.getItem(key));
 const favorites=new Set(stored('stockline.base.favorites',[]));
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{status('Browser storage is unavailable; history and favorites will not persist.');}}
 document.querySelector('#app').innerHTML=template;
-const chart=createChart($('chart'),$('chart-tooltip'),usd);
+const chart=createChart($('chart'),$('chart-tooltip'),n=>String.fromCharCode(36)+number(n,6));
 function status(text){$('status').textContent=text;}
 function report(e){const text=describeError(e);$('error-message').textContent=text;$('error-banner').hidden=false;status(text);}
 function connection(text,ok=false){$('connection').textContent=text;$('connection').closest('.aside-note').classList.toggle('is-live',ok);}
-function invalidate(){state.quote=null;state.version++;$('submit').hidden=true;$('quote-expiry').textContent='';$('route-preview').hidden=true;$('route-comparison').hidden=true;}
-function resetQuote(){invalidate();$('output').textContent='—';$('minimum').textContent='—';$('gas-preview').textContent='Quoted on review';$('allowance').textContent='Checked on review';$('execution').textContent=$('route-provider').value==='direct'?'Direct pools':'Auto routing';}
-function number(n,digits=4){return Number.isFinite(Number(n))?Number(n).toLocaleString('en-US',{maximumFractionDigits:digits}):'—';}
+let previewTimer,previewController;
+function cancelPreview(){clearTimeout(previewTimer);previewController?.abort();previewController=null;}
+function invalidate(){cancelPreview();state.previewAt=0;$('output').setAttribute('aria-busy','false');state.quote=null;state.version++;$('submit').hidden=true;$('quote-expiry').textContent='';$('route-preview').hidden=true;$('route-comparison').hidden=true;}
+function resetQuote(auto=true){invalidate();$('output').textContent='—';$('output').setAttribute('aria-busy','false');$('minimum').textContent='—';$('gas-preview').textContent='Quoted on review';$('allowance').textContent='Checked on review';$('execution').textContent=$('route-provider').value==='direct'?'Direct pools':'Auto routing';$('receive-label').textContent='You receive';if(auto)schedulePreview();}
+function compactUnits(raw,decimals){const full=formatUnits(BigInt(raw),decimals),[whole,fraction='']=full.split('.');const leading=fraction.search(/[1-9]/);const places=whole==='0'&&leading>=8?leading+4:8;const tail=fraction.slice(0,places).replace(/0+$/,'');return whole+(tail?'.'+tail:'');}
+function number(n,digits=4){return Number.isFinite(Number(n))?Number(n).toLocaleString('en-US',Number(n)!==0&&Math.abs(Number(n))<.01?{maximumSignificantDigits:6}:{maximumFractionDigits:digits}):'—';}
 async function json(url,options={}){const r=await fetch(url,{...options,signal:options.signal||AbortSignal.timeout(45000)});let d;try{d=await r.json();}catch{throw new Error('Server response was invalid. Check the API deployment.');}if(!r.ok||d.error)throw new Error(d.error||`Request failed (${r.status})`);return d;}
 function mobile(view,preserve=false){
   if(!preserve){state.page=view==='liquidity'?'liquidity':'trade';document.querySelector('main').dataset.page=state.page;$('liquidity-panel').hidden=state.page!=='liquidity';document.querySelectorAll('header [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===state.page));}
@@ -65,18 +68,18 @@ function updateTicker(){
   const nav=navState(m);$('nav-info').textContent=m.category==='stock'?(m.nav_price!=null?`Reference NAV ${usd(m.nav_price)} · ${nav.timestamp?new Date(nav.timestamp).toLocaleString():'timestamp unavailable'}${nav.fresh?'':' · may be stale'}. Raw tokens may differ from share equivalents.`:'No NAV/reference value provided by the issuer registry. Raw token quantities are used for settlement.'):'Trades settle as ERC-20 tokens on Base. USDC is the quote asset.';
   $('asset-link').href='https://basescan.org/token/'+m.contract_address;
   $('reference-time').textContent=state.marketTime?`Pool data retrieved ${new Date(state.marketTime).toLocaleTimeString()}`:'No pool market data. A quote can still check routing.';
-  const pool=state.pools.find(p=>p.address===state.chartPool);$('chart-source').textContent=pool?`${pool.dex} · ${pool.base.symbol}/${pool.quote.symbol} · USD`:'Actual pool trades · USD';
+  const pool=state.pools.find(p=>p.address===state.chartPool);$('chart-source').title='TradingView Lightweight Charts. Historical candles: GeckoTerminal. Current candle includes sampled pool reference prices every 10 seconds; volume updates with the historical feed.';$('chart-source').textContent=state.observedOnly?'Live observed pool prices · 10s samples · history unavailable':pool?`${pool.dex} · ${pool.base.symbol}/${pool.quote.symbol} · USD`:'Actual pool trades · USD';
 }
 
 async function select(m){
-  if(!m||state.busy)return;state.selected=m;if(!state.customPair){state.payToken=state.buy?usdToken:m;state.receiveToken=state.buy?m:usdToken;if(state.payToken.contract_address.toLowerCase()===state.receiveToken.contract_address.toLowerCase())state.receiveToken=CRYPTO.find(t=>t.symbol==='WETH');}const selection=++state.selection;state.pools=[];state.chartPool=null;state.marketTime=0;resetQuote();list();updateTicker();updateSide();chart.render([]);for(const id of ['ohlc-open','ohlc-high','ohlc-low','ohlc-close'])$(id).textContent='—';$('chart-empty').hidden=false;$('chart-empty').textContent='Loading price history…';$('trades').textContent='Loading confirmed trades…';$('routes').textContent='Finding available pools…';$('pool-count').textContent='Loading';
+  if(!m||state.busy)return;state.selected=m;if(!state.customPair){state.payToken=state.buy?usdToken:m;state.receiveToken=state.buy?m:usdToken;if(state.payToken.contract_address.toLowerCase()===state.receiveToken.contract_address.toLowerCase())state.receiveToken=CRYPTO.find(t=>t.symbol==='WETH');}const selection=++state.selection;state.pools=[];state.chartPool=null;state.chartTime=0;state.observedOnly=false;state.marketTime=0;resetQuote();list();updateTicker();updateSide();state.chartRequest=(state.chartRequest||0)+1;chart.render([]);for(const id of ['ohlc-open','ohlc-high','ohlc-low','ohlc-close'])$(id).textContent='—';$('chart-empty').hidden=false;$('chart-empty').textContent='Loading price history…';$('trades').textContent='Loading confirmed trades…';$('routes').textContent='Finding available pools…';$('pool-count').textContent='Loading';
   try{
     const market=await json('/api/market?token='+m.contract_address);if(selection!==state.selection)return;
     state.pools=market.pools;state.marketTime=market.retrieved;
     if(market.pools[0]){const p=market.pools[0];m.marketPrice=p.priceUsd!=null?Number(p.priceUsd):null;m.change=p.change??null;m.volume=p.volume;}
-    state.chartPool=market.pools.find(p=>isAddress(p.address))?.address||null;
+    state.chartPool=market.pools[0]?.address||null;renderChartPools();
     renderPools();updateTicker();list();connection('Base connected',true);
-    await Promise.allSettled([loadCandles(selection),loadTrades(selection)]);
+    await loadCandles(selection);if(selection===state.selection)await loadTrades(selection);
   }catch(e){if(selection!==state.selection)return;$('routes').textContent='Market data unavailable. Executable routing can still be checked when reviewing a swap.';$('chart-empty').textContent='Pool market data unavailable. No price history is invented.';$('trades').textContent=describeError(e);connection('Market data delayed');}
   if(selection===state.selection)await refreshAccount();
 }
@@ -89,12 +92,47 @@ function renderPools(){
   $('liquidity-pools').innerHTML=html||'<p class="empty">No pool listings available for this asset.</p>';
 }
 
-async function loadCandles(selection=state.selection,quiet=false){
-  const m=state.selected,pool=state.chartPool,interval=state.interval;
-  if(!pool){$('chart-empty').hidden=false;$('chart-empty').textContent='No chart-supported pool found. Market data and execution coverage can differ.';return;}
-  if(!quiet){$('chart-empty').hidden=false;$('chart-empty').textContent='Loading actual pool candles…';}
-  try{const d=await json('/api/candles?'+new URLSearchParams({pool,token:m.contract_address,interval}));if(selection!==state.selection||interval!==state.interval)return;chart.render(d.candles);const last=d.candles.at(-1);for(const [id,key] of [['ohlc-open','o'],['ohlc-high','h'],['ohlc-low','l'],['ohlc-close','c']])$(id).textContent=last?number(last[key]):'—';state.chartTime=Date.now();$('chart-empty').hidden=d.candles.length>0;$('chart-empty').textContent='No price history available for this interval.';}catch(e){if(selection!==state.selection||interval!==state.interval||quiet)return;$('chart-empty').hidden=false;$('chart-empty').textContent='Price history is temporarily unavailable.';}
+function updateLiveChart(price){
+  const last=chart.livePrice(price,state.marketTime,state.interval);if(!last)return;
+  for(const [id,key] of [['ohlc-open','o'],['ohlc-high','h'],['ohlc-low','l'],['ohlc-close','c']])$(id).textContent=number(last[key]);
 }
+function renderChartPools(){
+  $('chart-pool').innerHTML=state.pools.slice(0,12).map(p=>'<option value="'+esc(p.address)+'">'+esc(p.dex+' · '+p.base.symbol+'/'+p.quote.symbol+' · '+usd(p.liquidity))+'</option>').join('');
+  $('chart-pool').value=state.chartPool||'';
+}
+async function loadCandles(selection=state.selection,quiet=false,onlySelected=false){
+  state.chartAttempt=Date.now();const m=state.selected,interval=state.interval,request=state.chartRequest=(state.chartRequest||0)+1;
+  const historyKey=m.contract_address.toLowerCase()+':'+String(state.chartPool).toLowerCase()+':'+interval;
+  const saved=stored('stockline.base.chart-history',[]).find(h=>h.key===historyKey&&Date.now()-h.at<86400000);
+  if(!state.chartTime&&saved?.candles?.length){chart.render(saved.candles,historyKey);state.chartTime=saved.at;}
+  const current=()=>selection===state.selection&&interval===state.interval&&request===state.chartRequest;
+  const pools=[state.chartPool,...(quiet||onlySelected?[]:state.pools.slice(0,3).map(p=>p.address))].filter((p,i,a)=>p&&a.indexOf(p)===i);
+  if(!pools.length){$('chart-empty').hidden=false;$('chart-empty').textContent='No liquidity pool has been discovered for this token yet.';return;}
+  if(!quiet){$('chart-empty').hidden=Boolean(state.chartTime);$('chart-empty').textContent='Loading pool candles…';}
+  let failure;
+  for(const pool of pools){
+    try{
+      const d=await json('/api/candles?'+new URLSearchParams({pool,token:m.contract_address,interval}));if(!current())return;
+      if(!d.candles?.length){failure=new Error('No recorded candles in this pool.');continue;}
+      state.chartPool=pool;state.observedOnly=false;state.chartTime=Date.now();
+      try{localStorage.setItem('stockline.base.chart-history',JSON.stringify([{key:m.contract_address.toLowerCase()+':'+pool.toLowerCase()+':'+interval,at:Date.now(),candles:d.candles},...stored('stockline.base.chart-history',[]).filter(h=>h.key!==historyKey)].slice(0,12)));}catch{}
+      $('chart-pool').value=pool;
+      chart.render(d.candles,m.contract_address+':'+pool+':'+interval);const reference=state.pools.find(p=>p.address===pool);
+      const last=d.candles.at(-1);for(const [id,key] of [['ohlc-open','o'],['ohlc-high','h'],['ohlc-low','l'],['ohlc-close','c']])$(id).textContent=number(last[key]);
+      if(state.liveChart!==false)updateLiveChart(Number(reference?.priceUsd));$('chart-empty').hidden=true;updateTicker();return;
+    }catch(e){if(!current())return;failure=e;if(/429|busy|rate limit/i.test(e.message))break;}
+  }
+  if(!current())return;
+  if(state.chartTime){$('chart-source').textContent='Pool candles · update delayed · '+new Date(state.chartTime).toLocaleTimeString();return;}
+  for(const id of ['ohlc-open','ohlc-high','ohlc-low','ohlc-close'])$(id).textContent='—';
+  const reference=state.pools.find(p=>p.address===state.chartPool),price=Number(reference?.priceUsd);
+  if(state.liveChart!==false&&Number.isFinite(price)&&price>0){
+    const alreadyObserved=state.observedOnly;state.observedOnly=true;const step={'5m':300000,'15m':900000,'1h':3600000,'4h':14400000,'1d':86400000}[interval];
+    if(!alreadyObserved)chart.render([{t:Math.floor(state.marketTime/step)*step,o:price,h:price,l:price,c:price,v:0,observed:true}],historyKey);updateLiveChart(price);$('chart-empty').hidden=true;updateTicker();return;
+  }
+  $('chart-empty').hidden=false;$('chart-empty').textContent=/429|busy|rate limit/i.test(failure?.message||'')?'Price history provider is rate limited. Retrying automatically; use Retry chart to check again.':'No candle history returned for these pools. Choose another pool or retry.';$('chart-source').textContent='TradingView · historical data temporarily unavailable';
+}
+
 async function loadTrades(selection=state.selection){
   const m=state.selected,pool=state.chartPool;if(!pool){$('trades').textContent='No trade-feed-supported pool found.';return;}
   try{const d=await json('/api/trades?'+new URLSearchParams({pool,token:m.contract_address}));if(selection!==state.selection)return;$('trades').innerHTML=d.trades.map(t=>`<a class="trade-row" href="https://basescan.org/tx/${esc(t.hash)}" target="_blank" rel="noreferrer" title="${esc(t.side+' '+t.size+' '+m.symbol)}"><span class="${t.side==='buy'?'green':'red'}">${number(t.price,4)}</span><span>${number(t.size,4)}</span><time>${esc(new Date(t.time).toLocaleTimeString([],{hour12:false}))}</time></a>`).join('')||'No recent trades in this pool.';}catch(e){if(selection===state.selection)$('trades').textContent='Recent trades are temporarily unavailable.';}
@@ -155,8 +193,40 @@ function updateSide(){
   $('balance-label').textContent=!state.account?'Connect to see balance':b?.raw!=null?'Available: '+qty(b.raw,b.decimals):'Balance unavailable';
 }
 
+function schedulePreview(){
+  clearTimeout(previewTimer);
+  const sell=state.payToken,buy=state.receiveToken,value=$('size').value.trim();
+  if(!value){status('Enter an amount to see the estimated receive quantity.');return;}if(!sell||!buy)return;
+  if(sell.contract_address.toLowerCase()===buy.contract_address.toLowerCase()){status('Choose two different tokens.');return;}
+  try{strictUnits(value,sell.decimals);}catch{status('Enter a positive amount within the token decimal limit.');return;}
+  $('output').textContent='Fetching quote…';$('output').setAttribute('aria-busy','true');
+  previewTimer=setTimeout(previewSwap,600);
+}
+async function previewSwap(){
+  if(state.busy)return;
+  const sell=state.payToken,buy=state.receiveToken,version=state.version;
+  const recipient=state.account||'0x000000000000000000000000000000000000dead';
+  const controller=new AbortController();previewController=controller;
+  try{
+    const amount=strictUnits($('size').value,sell.decimals),slippageBps=Number($('slippage').value);
+    const q=await json('/api/quote?'+new URLSearchParams({sellToken:sell.contract_address,buyToken:buy.contract_address,sellAmount:amount.toString(),taker:recipient,provider:$('route-provider').value,slippageBps:String(slippageBps)}),{signal:controller.signal});
+    if(controller.signal.aborted||version!==state.version||state.busy)return;
+    validateSwap(q,{tokenIn:sell.contract_address,tokenOut:buy.contract_address,recipient,amountIn:amount.toString(),slippageBps});
+    if(q.chainId!==8453||Date.now()-q.created>20000)throw new Error('Price estimate expired. Change the amount to retry.');
+    $('receive-label').textContent='You receive · estimated';
+    $('output').textContent=compactUnits(q.amountOut,buy.decimals)+' '+buy.symbol;$('output').title=formatUnits(BigInt(q.amountOut),buy.decimals)+' '+buy.symbol;
+    $('minimum').textContent=compactUnits(q.minAmountOut,buy.decimals)+' '+buy.symbol;$('minimum').title=formatUnits(BigInt(q.minAmountOut),buy.decimals)+' '+buy.symbol;
+    $('execution').textContent=q.provider;$('gas-preview').textContent=q.gasUsd?usd(q.gasUsd):'Checked on review';
+    $('route-preview').textContent=sell.symbol+' → '+q.sources.join(' + ')+' → '+buy.symbol;$('route-preview').hidden=false;renderComparison(q,buy);
+    state.previewAt=Date.now();status('Live estimate. '+(state.account?'Review swap to check your balance and fetch a fresh executable quote.':'Connect your wallet when ready to swap.'));
+  }catch(e){
+    if(controller.signal.aborted||version!==state.version||state.busy)return;
+    $('output').textContent='Quote unavailable';$('minimum').textContent='—';status(describeError(e));
+  }finally{if(previewController===controller){previewController=null;$('output').setAttribute('aria-busy','false');}}
+}
+
 async function review(){
-  resetQuote();if(!state.account)await connect();if(!state.selected)throw new Error('Select a market.');await ensureBase();
+  resetQuote(false);if(!state.account)await connect();if(!state.selected)throw new Error('Select a market.');await ensureBase();
   const selected=state.selected,account=state.account,version=state.version,buy=state.buy;
   const sellToken=state.payToken,buyToken=state.receiveToken;if(!sellToken||!buyToken||sellToken.contract_address.toLowerCase()===buyToken.contract_address.toLowerCase())throw new Error('Choose two different tokens.');
   const amount=strictUnits($('size').value,sellToken.decimals),slippageBps=Number($('slippage').value);
@@ -207,7 +277,7 @@ async function submit(){
 }
 
 async function run(fn){
-  if(state.busy)return;state.busy=true;
+  if(state.busy)return;cancelPreview();state.busy=true;
   const controls=[...document.querySelectorAll('button,input,select')].filter(el=>!el.disabled);controls.forEach(el=>el.disabled=true);
   try{await fn();}catch(e){invalidate();report(e);}finally{state.busy=false;controls.forEach(el=>el.disabled=false);}
 }
@@ -240,13 +310,14 @@ function openPicker(side){if(state.busy)return;pickerSide=side;$('token-search')
 $('choose-input').onclick=()=>openPicker('input');$('choose-output').onclick=()=>openPicker('output');$('picker-close').onclick=()=>{$('token-picker').close();pickerVersion++;};$('token-search').oninput=tokenResults;$('token-picker').addEventListener('close',()=>pickerVersion++);
 $('reverse-pair').onclick=()=>{if(state.busy)return;[state.payToken,state.receiveToken]=[state.receiveToken,state.payToken];state.customPair=true;$('size').value='';resetQuote();updateSide();refreshAccount();};
 
+$('chart-retry').onclick=()=>loadCandles();$('chart-live').onclick=()=>{state.liveChart=state.liveChart===false;const enabled=state.liveChart;$('chart-live').textContent=enabled?'Live · 10s':'Live paused';$('chart-live').classList.toggle('active',enabled);$('chart-live').setAttribute('aria-pressed',String(enabled));};$('chart-pool').onchange=async()=>{state.chartPool=$('chart-pool').value;state.chartTime=0;await loadCandles(state.selection,false,true);await loadTrades();};
 $('connect').onclick=()=>run(connect);$('review').onclick=()=>run(state.account?review:connect);$('submit').onclick=()=>run(submit);$('refresh').onclick=load;$('retry').onclick=load;$('account-refresh').onclick=()=>run(refreshAccount);$('dismiss-error').onclick=()=>{$('error-banner').hidden=true;};$('search').oninput=list;
 for(const id of ['size','slippage','route-provider'])$(id).oninput=resetQuote;
 for(const id of ['buy','sell'])$(id).onclick=()=>{state.buy=id==='buy';state.customPair=false;state.payToken=state.buy?usdToken:state.selected;state.receiveToken=state.buy?state.selected:usdToken;if(state.payToken?.contract_address.toLowerCase()===state.receiveToken?.contract_address.toLowerCase())state.receiveToken=CRYPTO.find(t=>t.symbol==='WETH');resetQuote();updateSide();refreshAccount();};
 $('max').onclick=()=>{const token=state.payToken?.contract_address.toLowerCase(),balance=state.balances.get(token);if(balance?.raw!=null){$('size').value=formatUnits(balance.raw,balance.decimals);resetQuote();}else status('Connect your wallet and refresh balances first.');};
 document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{state.category=b.dataset.category;document.querySelectorAll('[data-category]').forEach(i=>i.classList.toggle('active',i===b));list();});
 $('favorites-filter').onclick=()=>{state.favoritesOnly=!state.favoritesOnly;$('favorites-filter').classList.toggle('active',state.favoritesOnly);$('favorites-filter').setAttribute('aria-pressed',String(state.favoritesOnly));list();};
-document.querySelectorAll('[data-interval]').forEach(b=>b.onclick=()=>{state.interval=b.dataset.interval;document.querySelectorAll('[data-interval]').forEach(i=>i.classList.toggle('active',i===b));loadCandles();});
+document.querySelectorAll('[data-interval]').forEach(b=>b.onclick=()=>{state.interval=b.dataset.interval;state.chartTime=0;state.observedOnly=false;chart.render([]);document.querySelectorAll('[data-interval]').forEach(i=>i.classList.toggle('active',i===b));loadCandles();});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 document.querySelectorAll('header [data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page));
 document.querySelectorAll('[data-mobile]').forEach(b=>b.onclick=()=>mobile(b.dataset.mobile));
@@ -257,9 +328,23 @@ window.addEventListener('online',()=>{connection('Reconnecting');load();});
 setInterval(()=>{
   const session=usSession();$('session').textContent=`US equity session: ${session.open?'scheduled open':'scheduled closed'} · ${session.time}`;$('session').title='Standard NYSE calendar; exceptional closures are not covered. Pool trading availability is independent.';
   $('updated').textContent=state.marketTime?'Pool data '+Math.floor((Date.now()-state.marketTime)/1000)+'s old'+(state.accountTime?' · balances '+Math.floor((Date.now()-state.accountTime)/1000)+'s old':''):'Market data unavailable';
+  if(state.previewAt&&Date.now()-state.previewAt>20000){state.previewAt=0;$('receive-label').textContent='You receive · previous estimate';}
   if(state.quote){const left=Math.max(0,Math.floor((20000-Date.now()+state.quote.created)/1000));$('quote-expiry').textContent='Quote valid for '+left+'s';if(left===0){invalidate();status('Quote expired. Review again for an executable route.');}}
   if(state.marketTime&&Date.now()-state.marketTime>90000)connection('Market data stale');
 },1000);
 let refreshing=false;
-setInterval(async()=>{if(state.busy||refreshing||document.hidden||!state.selected||!navigator.onLine)return;refreshing=true;const selection=state.selection,m=state.selected;try{const d=await json('/api/market?token='+m.contract_address);if(selection!==state.selection)return;state.pools=d.pools;state.marketTime=d.retrieved;if(d.pools[0]){m.marketPrice=Number(d.pools[0].priceUsd);m.change=d.pools[0].change;m.volume=d.pools[0].volume;}renderPools();updateTicker();list();connection('Base connected',true);await loadTrades(selection);if(Date.now()-(state.chartTime||0)>60000)await loadCandles(selection,true);if(state.account&&!state.quote)await refreshAccount();}catch{connection('Data retrying');}finally{refreshing=false;}},30000);
+setInterval(async()=>{
+  if(state.busy||refreshing||document.hidden||!state.selected||!navigator.onLine)return;
+  refreshing=true;const selection=state.selection,m=state.selected;
+  try{
+    const d=await json('/api/market?token='+m.contract_address);if(selection!==state.selection)return;
+    state.pools=d.pools;state.marketTime=d.retrieved;
+    const reference=d.pools.find(p=>p.address===state.chartPool)||d.pools[0];
+    if(reference){m.marketPrice=Number(reference.priceUsd);m.change=reference.change;m.volume=reference.volume;if(state.liveChart!==false)updateLiveChart(m.marketPrice);}
+    renderPools();updateTicker();list();connection('Base connected',true);
+    if(Date.now()-(state.tradeTime||0)>30000){state.tradeTime=Date.now();await loadTrades(selection);}
+    if(Date.now()-(state.chartAttempt||0)>60000){state.chartAttempt=Date.now();await loadCandles(selection,true);}
+    if(state.account&&!state.quote&&Date.now()-state.accountTime>30000)await refreshAccount();
+  }catch{connection('Data retrying');}finally{refreshing=false;}
+},10000);
 load();
