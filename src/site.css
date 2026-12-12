@@ -13,3 +13,105 @@
 @media(max-width:760px){.header-balance{display:none}.header-actions .network{display:none}#wallet-dialog{padding:22px;max-height:90dvh}.wallet-balance-grid b{font-size:19px}.wallet-actions button{font-size:10px}.wallet-fine{font-size:10px}.wallet-providers>button{padding:16px}.wallet-lead{font-size:12px}.portfolio-intro{display:flex!important;flex-wrap:wrap;padding:24px 0 8px!important;gap:15px!important}.portfolio-intro h2{font-size:28px!important}.portfolio-intro p{font-size:11px!important}.portfolio-intro button{padding:9px 12px;font-size:10px}.account-summary{grid-template-columns:1fr 1fr;gap:10px}.account-summary .summary-card{padding:17px 14px}.account-summary .summary-value{grid-column:1/-1}.account-summary .summary-card b{font-size:22px}.account-summary .summary-value b{font-size:33px}.account-summary .summary-card small{font-size:10px}.summary-card p{font-size:9px}.asset-controls{gap:5px;margin-top:23px}.asset-controls>label:first-child{max-width:none;flex:1;min-width:160px}.asset-controls input:not([type=checkbox]){font-size:12px;width:100%}.zero-toggle{width:100%;margin:11px 0 5px;font-size:10px}.asset-controls>button{font-size:10px}.account-scope{font-size:9px;margin-bottom:18px}.account-scope small{font-size:8px}.asset-table-heading,.asset-row{grid-template-columns:1.1fr 1fr 1fr;gap:10px}.asset-table-heading>span:last-child{display:none}.asset-row-action{grid-column:3;font-size:9px;justify-self:end;margin-top:-2px}.asset-row{font-size:11px;padding:18px 0;row-gap:8px}.asset-identity b{font-size:12px}.asset-identity small{font-size:9px;max-width:110px}.asset-row small{font-size:8px}.asset-identity{grid-row:1/3}.asset-amount{grid-row:1/3;align-self:center}.asset-value{grid-column:3}.account-onboarding{padding:25px 0}.account-onboarding strong{font-size:22px}.account-onboarding p{font-size:12px}.account-onboarding>a{font-size:11px}.history-empty{flex-direction:column;text-align:center;padding:35px 0}.history-empty>a{font-size:11px;margin:0}.account-disclaimer{font-size:9px}.header-docs{display:none}main[data-page=portfolio] .account-panel{padding-bottom:35px}}
 
 #site-page{scroll-behavior:auto}.market-ribbon{scrollbar-width:none}.market-ribbon::-webkit-scrollbar{display:none}@media(max-width:760px){body[data-screen=home] .header-docs,body[data-screen=docs] .header-docs{display:inline-block;font-size:10px}body[data-screen=home] header nav,body[data-screen=docs] header nav{gap:14px}.header-launch{white-space:nowrap}}
+
+
+/* Stockline interface refinement — shared visual system, responsive trading surfaces. */
+:root{--muted:#9ba9b5;--subtle:#82929f;--line:#29343d;--panel:#11171d}
+body[data-screen="trade"] .app-header{background:#11171d}
+.market-row .star{opacity:.75}
+.market-row.selected{border-color:#436b59;box-shadow:inset 2px 0 var(--accent)}
+.market-row .market-name b,.ticker h1{font-weight:700}
+.market-name small,.market-values small,.balance-line,.chart-source,.data-note{color:var(--subtle)}
+.ticket .pay-card,.ticket .receive-card{background:#151e25;border:1px solid #34434d;border-radius:12px;padding:16px}
+.ticket .reverse-pair{position:relative;z-index:1;margin:7px auto;width:40px;height:36px}
+.ticket .primary{border-radius:9px;min-height:46px}
+.ticket .segments{border-radius:9px}.ticket .segments button{border-radius:6px}
+.token-badge{max-width:65%;overflow:hidden;text-overflow:ellipsis}
+.ticker-stats>div{min-width:0}.ticker-stats strong{overflow-wrap:anywhere;white-space:normal}
+.account-tabs{min-width:0}.asset-row>*{min-width:0}
+@media(min-width:761px){
+  .market-name b{font-size:12px}.market-values b{font-size:11px}
+  .ticker-stats small,.field-heading label,.quick-settings label{font-size:11px}
+  .ticket-heading h2{font-size:17px}.ticket .summary>div{font-size:11px}
+}
+@media(max-width:950px) and (min-width:761px){
+  main[data-page=trade]{grid-template-columns:180px minmax(0,1fr) 260px}
+  .ticker-stats{gap:10px}.chart-head{padding-inline:12px}
+}
+@media(max-width:760px){
+  html{scroll-padding-bottom:90px}
+  #dashboard-shell:not([hidden]){padding-bottom:calc(72px + env(safe-area-inset-bottom,0px))}
+  .app-header{height:64px;padding:0 16px;gap:8px}
+  .header-actions{min-width:0;gap:6px}
+  .wallet-button{min-height:44px;font-size:12px;max-width:160px;overflow:hidden;padding:0 12px}
+  .brand{font-size:23px}
+  .notice{height:auto;min-height:32px;padding:8px 16px}
+  .mobile-nav{position:fixed;inset:auto 0 0;z-index:30;height:auto;min-height:64px;padding:5px 6px calc(7px + env(safe-area-inset-bottom,0px));gap:3px;background:#11191ff5;border-top:1px solid #34434d;border-bottom:0;box-shadow:0 -8px 24px #0003}
+  .mobile-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:50px;font-size:11px;border:0;border-radius:8px;padding:5px 1px;color:#a0aeb8}
+  .mobile-nav button::before{content:"";width:20px;height:20px;display:block;background:currentColor;mask-size:contain;mask-repeat:no-repeat;mask-position:center}
+  .mobile-nav [data-mobile=markets]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' d='M4 6h16M4 12h16M4 18h16'/%3E%3C/svg%3E")}
+  .mobile-nav [data-mobile=chart]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 3v18h18M6 15l5-5 4 3 6-7'/%3E%3C/svg%3E")}
+  .mobile-nav [data-mobile=account]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='7' r='4' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='M4 21v-2a8 8 0 0 1 16 0v2' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")}
+  .mobile-nav [data-mobile=trade]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' d='M3 7h17l-4-4m4 4-4 4M21 17H4l4-4m-4 4 4 4'/%3E%3C/svg%3E")}
+  .mobile-nav [data-mobile=liquidity]::before{mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3C9 8 5 12 5 16a7 7 0 0 0 14 0c0-4-4-8-7-13Z' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E")}
+  .mobile-nav button.active{color:#a2f3cf;background:#21382e}
+  main,main[data-page=portfolio],main[data-page=liquidity]{min-height:calc(100dvh - 205px)}
+  .market-list{max-height:none;min-height:200px}
+  .market-row{grid-template-columns:minmax(0,1fr) 44px}
+  .market-row .star{min-height:44px}
+  .market{min-height:64px;padding:12px;grid-template-columns:minmax(0,1fr) minmax(80px,auto)}
+  .market-name small{font-size:12px}.market-values small{font-size:11px}
+  .filter-row{gap:4px;flex-wrap:wrap}.filter-row button{min-height:44px}
+  .search-field input,#token-search,.asset-controls input:not([type=checkbox]),.quick-settings select,.trade-settings>select,.chart-pool-controls select{font-size:16px}
+  .search-field input{height:48px}
+  .ticker{padding:20px 16px;gap:16px}.ticker-title{flex-wrap:wrap;gap:8px}
+  .ticker h1{font-size:22px;white-space:normal;overflow-wrap:anywhere}
+  .ticker-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .ticker-stats>div{background:#141c23;border:1px solid var(--line);border-radius:9px;padding:10px 8px}
+  .ticker-stats small{font-size:10px;white-space:normal}.ticker-stats strong{font-size:12px}
+  .chart-head{padding:10px 12px;flex-wrap:wrap}.chart-head .intervals{margin-left:0;flex:1;justify-content:space-between}
+  .intervals button,.chart-head .icon-button{min-width:40px;min-height:44px}
+  .chart-pool-controls{padding:0 12px 10px;flex-wrap:wrap}
+  .chart-pool-controls select{max-width:none;flex:1 1 100%;min-height:44px}
+  .chart-pool-controls button,.chart-pool-controls a{min-height:40px;font-size:12px}
+  .chart-wrap{height:clamp(280px,43dvh,430px)}
+  .chart-source{flex-wrap:wrap;gap:5px;font-size:10px}
+  .market-depth{grid-template-columns:1fr}
+  .market-depth>section{padding:18px 16px}
+  .market-depth>section+section{border-left:0;border-top:1px solid var(--line)}
+  .section-title h2{font-size:15px}.section-title small,.table-head,.pool-card span{font-size:11px}
+  .pool-card b,.pool-card strong,.trade-row{font-size:12px}
+  .trade-columns,.trade-row{grid-template-columns:1fr 1fr 1fr}
+  .trade-columns>span:last-child,.trade-row time{display:block;font-size:10px}
+  .route-list,.trade-feed{height:auto;max-height:260px;min-height:90px}
+  .ticket{padding:20px 16px 26px;width:100%;max-width:520px}
+  .ticket .primary{min-height:52px;font-size:15px}
+  .ticket .segments button,.token-badge,.ticket .reverse-pair{min-height:44px}
+  .ticket .amount-field input{font-size:32px}
+  .amount-field button{top:4px;min-height:44px}
+  .quick-settings select{min-height:44px;width:112px}
+  .trade-settings>select{min-height:44px}.ticket details summary{min-height:48px}
+  .ticket .summary>div,.ticket #status,.custody-note{font-size:12px}
+  .account-panel,main[data-page=portfolio] .account-panel{padding-inline:16px}
+  .account-tabs{gap:15px;overflow-x:auto}.account-tabs button{white-space:nowrap;min-height:48px}
+  .asset-row-action,.asset-controls>button,.portfolio-intro button,.wallet-actions button,.picker-heading button{min-height:44px}
+  #wallet-dialog,#token-picker{width:calc(100% - 24px);max-height:calc(100dvh - 30px);padding:18px;overflow:auto}
+  #token-results{max-height:55dvh}.picker-token{min-height:56px}
+  .picker-token>*{min-width:0;overflow-wrap:anywhere}
+  .liquidity-panel{padding:20px 16px}.liquidity-explainer a{padding-block:10px}
+  footer{margin-bottom:0}
+  body[data-screen=home] .app-header,body[data-screen=docs] .app-header{padding:0 14px;gap:8px;height:64px}
+  body[data-screen=home] .app-header nav,body[data-screen=docs] .app-header nav{display:flex;gap:8px}
+  body[data-screen=home] .header-actions,body[data-screen=docs] .header-actions{margin-left:0}
+  body[data-screen=home] .header-launch,body[data-screen=docs] .header-launch{font-size:11px}
+  body[data-screen=home] .header-actions,body[data-screen=docs] .header-actions{display:none}
+  .hero-actions{flex-wrap:wrap}.hero-actions .site-button{min-height:48px}
+  .hero-copy h1{font-size:clamp(40px,11vw,64px);letter-spacing:-2.2px}
+  .docs-article{overflow-wrap:anywhere}.docs-search input{font-size:16px}
+}
+@media(max-width:360px){
+  .brand{font-size:20px}.brand-mark{width:23px;height:23px}
+  .wallet-button{max-width:135px;font-size:11px}
+  .ticker-stats{gap:5px}.ticker-stats>div{padding:8px 5px}
+  .intervals button{min-width:35px}.account-tabs{gap:10px}
+}
