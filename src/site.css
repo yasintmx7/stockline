@@ -184,3 +184,6 @@ body[data-screen=home] .home-page{background:#0e1318}.home-hero{display:block;pa
 
 /* Minimal ticker identity marks; no unverified brand imagery */
 .asset-mark{border:0;background:#25313b;color:#c8d3dd;border-radius:50%;font-size:9px;letter-spacing:0}.asset-mark.stock{background:#26382f;color:#c4e3d0;border:0}.asset-mark.cash{background:#263b50;color:#c5ddf4;border:0}.ticker-asset .asset-mark{font-size:11px}@media(max-width:760px){.market .asset-mark{font-size:10px;width:34px;height:34px}.market-values{min-width:0}.market-values b{white-space:nowrap;font-size:12px}}
+
+/* Consistent text-only market identities */
+.asset-mark,#ticker-mark{display:none!important}.market{grid-template-columns:minmax(0,1fr) minmax(70px,auto);gap:12px;padding-left:12px}.market-name{min-width:0}.market-name b{font-weight:600}.ticker-asset{gap:0}@media(max-width:760px){.market{grid-template-columns:minmax(0,1fr) minmax(85px,auto);gap:12px;padding:12px 8px}.market-name b{font-size:14px}.market-name small{font-size:11px}.ticker-asset{gap:0}}
