@@ -25,12 +25,25 @@ After deploying, check `/api/status`, `/api/stocks` and the market page. A deplo
 
 | Mode | How it works | Dependencies |
 | --- | --- | --- |
-| Auto | Compare keyless KyberSwap routes with direct pool quotes; choose estimated net output when comparable gas data exists | Public routing API + Base RPC |
+| Auto | Compare LI.FI and KyberSwap routes with direct pool quotes; choose estimated net output when comparable gas data exists | Public routing API + Base RPC |
 | Direct | Discover pools through verified factories, simulate onchain quoter calls, and construct router calldata locally | Base RPC; no trading quote API |
 
-Direct supports Uniswap V3 and three documented Aerodrome Slipstream factory/router generations. It searches configured fee/tick-spacing tiers for direct paths and same-protocol paths through WETH and USDC, with a bounded scan of up to 160 paths. Direct picks the highest output among scanned paths. Auto compares both engines using estimated output minus network gas where USD estimates are available, otherwise exact raw token output. Approval gas and Base L1 data fees may be excluded; this is not a guarantee of the best route across every pool. Cross-protocol, V4 and other liquidity may be accessible through Auto. If one engine fails, Auto can use the other.
+Direct supports Uniswap V3 and three documented Aerodrome Slipstream factory/router generations. It searches configured fee/tick-spacing tiers for direct paths and same-protocol paths through WETH and USDC, with a bounded scan of up to 160 paths. Direct picks the highest output among scanned paths. Auto compares available routes using estimated output minus network gas where USD estimates are available, otherwise exact raw token output. Approval gas and Base L1 data fees may be excluded; this is not a guarantee of the best route across every pool. Cross-protocol, V4 and other liquidity may be accessible through Auto. If one engine fails, Auto can use the others. A manual selection never silently falls back.
 
-The client and server decode router calldata and bind token addresses, amount, recipient, minimum output and approval target to the reviewed trade. Unknown routers, fee-bearing aggregator calldata, embedded permits, partial-fill aggregator routes and native ETH value are rejected. Both sell and receive assets are selectable ERC-20 tokens on Base; use WETH for wrapped ETH exposure. Contract-address import reads name, symbol and decimals onchain, requires explicit import, and persists locally. Metadata is not token verification. Unsupported contracts, transfer taxes/restrictions or missing liquidity can prevent execution. Approval uses an exact amount and requires a fresh review afterward. Quotes expire after 20 seconds in the interface. Direct transactions include a deadline; executable minimum output protects against adverse price movement. Eligible token transfers and sufficient liquidity are still required.
+The client and server decode router calldata and bind token addresses, amount, recipient, minimum output and approval target to the reviewed trade. The app rejects unknown routers, unexpected transaction value and KyberSwap routes with permits, extra fees or partial fills. Native ETH can be selected on either side. Uniswap and Slipstream settle WETH internally and unwrap native output to the recipient. Contract-address import reads name, symbol and decimals onchain, requires explicit import, and persists locally. Metadata is not token verification. Unsupported contracts, transfer taxes/restrictions or missing liquidity can prevent execution. Approval uses an exact amount and requires a fresh review afterward. Quotes expire after 20 seconds in the interface. Direct transactions include a deadline; executable minimum output protects against adverse price movement. Eligible token transfers and sufficient liquidity are still required.
+
+## LI.FI swaps and bridges
+
+The trade panel uses `/api/quote` for executable quotes and `/api/lifi?txHash=…&toChain=…` for delivery status. The original indicative endpoint remains available. The server defaults to the public LI.FI API with integrator `stockline`. Set `LIFI_API_KEY` and `LIFI_INTEGRATOR` on the server for authenticated requests. The legacy indicative endpoint requires both.
+
+| From Base | Eligible destinations |
+| --- | --- |
+| USDC | Arc, Ethereum, Arbitrum, OP Mainnet, Polygon, Avalanche, Linea |
+| ETH | Robinhood Chain, Ethereum, Arbitrum, OP Mainnet, Linea |
+
+Selection depends on live liquidity. The destination wallet is the connected address. Verify access on both chains before sending, especially for smart accounts. The same address can have different owners or no deployment on a second chain. A successful Base receipt does not establish delivery. Recent bridges stores the last five visible transfers per account in this browser and lets users request updated status.
+
+The shared decoder accepts the Base LI.FI Diamond with a single GenericSwapFacetV3 exchange step or same-asset Across V4 and Polymer Standard CCTP transfers. It permits an optional LI.FI fixed fee up to 1% of the input and checks that its encoded total matches the quote. The provider supplies exchange-specific inner calls, which rely on the Diamond's allowlist and wallet simulation. Unsupported methods, arbitrary destination calls and unrecognized bridge pairs are excluded. LI.FI estimates can change and the interface expiry does not enforce an onchain deadline on every provider.
 
 ## Market and account data
 
