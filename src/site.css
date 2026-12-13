@@ -287,3 +287,73 @@ main[data-page=portfolio] .portfolio-intro p{font-size:11px!important}
 .asset-row small{font-size:10px}.asset-row-action{min-height:44px;grid-column:3}
 .account-scope{flex-wrap:wrap;gap:4px;margin-bottom:12px}.account-disclaimer{font-size:10px}
 }
+
+/* Shared interaction system: compact, neutral, accessible. */
+:root{--ui-control:#192229;--ui-hover:#222e36;--ui-edge:#35434d;--ui-muted:#a5b3bd;--ui-radius:7px}
+.app-header .wallet-button,.portfolio-intro button,.asset-row-action,.copy-contract,.liquidity-explainer a,.docs-meta button,.wallet-actions button{border:1px solid var(--ui-edge);border-radius:var(--ui-radius);background:var(--ui-control);font-weight:500;color:#d5e0e7}
+.app-header .wallet-button{color:#b4edd4}
+.primary.action,.site-button.filled,.account-onboarding>button,.import-preview button{border-radius:var(--ui-radius);font-weight:650;min-height:44px;letter-spacing:.05px}
+button:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app-header nav button,.header-docs,.header-launch{font-size:12px;font-weight:500}
+.header-actions{min-width:0}
+.market-name b{font-size:13px}.market-name small{font-size:11px;color:var(--ui-muted)}
+.market-values b{font-size:12px}.market-values small{font-size:10px}
+.market-row{border-radius:7px}.market-row.selected{background:#1a2a25}
+.market-row .star{min-width:26px;min-height:32px;display:grid;place-items:center}
+.search-field,.asset-controls>label:first-child{border-radius:var(--ui-radius)}
+.search-field input,#token-search,.docs-search input{color:#dce5eb}
+[data-category],#favorites-filter,.intervals button,.chart-options button{border-radius:6px}
+[data-category].active,.intervals button.active,.chart-options button[aria-pressed=true]{background:#233b31;color:#b3efd2}
+.chart-head .icon-button,#account-refresh{border-radius:6px;min-height:32px}
+.chart-options summary,.trade-settings summary,.asset-details summary{color:#b6c3cc}
+.chart-options .chart-pool-controls{flex-wrap:wrap}.chart-options .chart-pool-controls select{min-width:100px}
+.ticket .pay-card,.ticket .receive-card{background:#141d24;border:1px solid #303e48;border-radius:10px;padding:14px}
+.ticket .token-badge{background:var(--ui-control);border-color:var(--ui-edge);font-weight:600;font-size:13px}
+.ticket .reverse-pair{background:var(--ui-control);border-color:var(--ui-edge);margin:7px auto}
+.ticket .amount-presets button{background:var(--ui-control);border-color:var(--ui-edge);color:#bac8d1}
+.ticket .field-heading label,.ticket .field-heading>span,.quick-settings label{color:var(--ui-muted);font-size:12px}
+.ticket .balance-line,.ticket .native-balance-note{color:var(--ui-muted)}
+.ticket .receive-card>div b{color:#c5d1da}
+.ticket .quick-settings select,.trade-settings>select{border-radius:var(--ui-radius);border-color:var(--ui-edge);background:var(--ui-control)}
+.ticket #status{font-size:12px;line-height:1.5}
+.ticket .quote-metrics{background:#11191f;border-color:#303d46}
+.market-quick-actions button{border-radius:var(--ui-radius);min-height:38px;font-weight:600}
+.account-tabs button{color:var(--ui-muted)}.account-tabs button[aria-selected=true]{color:var(--accent)}
+.liquidity-panel .pool-card{background:#151d24;border-color:#303d46;border-radius:8px}
+.liquidity-panel .pool-card b{font-size:14px}.liquidity-panel .pool-card span{font-size:12px;color:var(--ui-muted)}
+.liquidity-panel .pool-card strong{font-size:13px;font-variant-numeric:tabular-nums}
+.liquidity-explainer a{display:inline-flex;align-items:center;min-height:36px;padding:8px 12px;font-size:12px}
+.docs-article{line-height:1.7}.docs-article h2{letter-spacing:-.35px}
+.docs-sidebar a,.docs-toc a{color:var(--ui-muted)}.docs-sidebar a.active{color:var(--accent)}
+.docs-pagination>a{background:#141c23;border-color:#303d46;border-radius:8px}
+.site-button.ghost{border-color:var(--ui-edge);border-radius:var(--ui-radius);color:#d5dfe6}
+.home-page .site-button{min-height:44px;transition:background .15s,border-color .15s;transform:none}
+.home-page .site-button:hover{transform:none}
+#token-picker,#wallet-dialog.wallet-picker-mode{border-color:#35434d;background:#151c22}
+.picker-token,.wallet-picker-mode .wallet-providers>button{border-bottom-color:#303b43}
+.picker-token:disabled{opacity:.5}
+@media(hover:hover){
+.app-header .wallet-button:not(:disabled):hover,.portfolio-intro button:not(:disabled):hover,.asset-row-action:not(:disabled):hover,.copy-contract:not(:disabled):hover,.liquidity-explainer a:hover,.docs-meta button:not(:disabled):hover,.wallet-actions button:not(:disabled):hover,.ticket .token-badge:not(:disabled):hover,.ticket .reverse-pair:not(:disabled):hover,.ticket .amount-presets button:not(:disabled):hover,.chart-head .icon-button:not(:disabled):hover,#account-refresh:not(:disabled):hover,.site-button.ghost:hover,.docs-pagination>a:hover{background:var(--ui-hover);border-color:#547064;color:#e1eee8}
+}
+@media(max-width:760px){
+.app-header .wallet-button{font-size:12px;min-height:44px}
+.mobile-nav button{min-height:54px;font-size:11px}
+.mobile-nav button .icon{width:21px;height:21px}
+.market-row .star{min-width:44px;min-height:44px}
+.market-name b{font-size:14px}.market-values b{font-size:13px}
+[data-category],#favorites-filter{min-height:44px}
+.chart-head .icon-button{min-height:44px}
+.intervals button{min-height:40px}
+.chart-options summary,.trade-settings summary,.asset-details summary{min-height:44px}
+.ticket .pay-card,.ticket .receive-card{padding:14px}
+.ticket .token-badge,.ticket .amount-presets button,.ticket .reverse-pair,.ticket .quick-settings select{min-height:44px}
+.ticket .primary.action{min-height:48px;font-size:14px}
+.ticket .quick-settings select{font-size:16px;width:96px}
+.liquidity-panel .pool-card{background:transparent;border:0;border-bottom:1px solid #303d46;border-radius:0}
+.liquidity-explainer a,.docs-meta button,.wallet-actions button,.copy-contract{min-height:44px}
+.docs-pagination>a{min-height:48px}
+.home-page .hero-actions{align-items:stretch}.home-page .site-button{min-height:46px;font-size:13px;white-space:normal;text-align:center}
+.home-page .hero-product{margin-top:22px}
+}
+@media(max-width:360px){.home-page .hero-actions{flex-wrap:wrap}.home-page .hero-actions .site-button{flex-basis:100%}.ticket{padding-inline:12px}.mobile-nav button{font-size:10px}.account-tabs{gap:10px}}
