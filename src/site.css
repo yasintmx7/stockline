@@ -404,3 +404,26 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 
 /* Live selectable route comparisons */
 .route-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;color:var(--text)}.route-list-heading>button{padding:6px 12px;border:1px solid var(--line);border-radius:6px;color:var(--muted)}.route-list-heading>button[aria-pressed=true]{color:var(--accent);border-color:#547d69}.route-comparison>div.route-options{display:grid;gap:7px;max-height:300px;overflow:auto;border:0;padding:4px 2px 8px}.route-comparison .route-option{display:grid;gap:5px;width:100%;text-align:left;padding:11px;border:1px solid #35434d;border-radius:8px;background:#151d24;color:#dbe4ea}.route-comparison .route-option.route-selected{border-color:#79b69a;background:#1b2a25}.route-option-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.route-option-head small{color:#9ad6b9}.route-comparison .route-option strong{font:600 14px var(--mono);overflow-wrap:anywhere}.route-comparison .route-option small{font-size:10px;color:#a5b3bd}.route-comparison .route-option:hover{border-color:#79b69a}.route-comparison p{font-size:10px;margin-bottom:6px}@media(max-width:760px){.route-comparison>div.route-options{max-height:340px}.route-comparison .route-option{min-height:76px}.route-list-heading>button{min-height:44px}}
+
+/* Base swaps and outbound transfers share the ticket. */
+.trade-modes{display:flex;gap:16px;margin-bottom:4px}
+.trade-modes button{padding:6px 0;font-size:18px;font-weight:600;color:var(--ui-muted);border-bottom:2px solid transparent}
+.trade-modes [aria-pressed=true]{color:var(--text);border-color:var(--accent)}
+#bridge-settings{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px;margin:0 0 14px;font-size:13px}
+#bridge-settings p{grid-column:1/-1;margin:0;line-height:1.5}
+#destination,#bridge-asset{border:1px solid var(--ui-edge);background:var(--ui-control);color:var(--text);border-radius:8px;padding:8px;min-height:40px}
+#bridge-output{font-size:13px;text-align:right;color:var(--text)}
+.ticket.is-bridge .receive-card{margin-top:10px}
+#provider-fees,#bridge-history{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+#provider-fees>div,#bridge-history>div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:4px 0}
+#provider-fees p,#bridge-history small{color:var(--ui-muted)}
+#bridge-history{margin:12px 0;padding:12px;border:1px solid var(--ui-edge);border-radius:8px}
+#bridge-history a,#bridge-history button{color:var(--accent)}
+.ticket [hidden]{display:none!important}
+@media(max-width:760px){.trade-modes button,#destination,#bridge-asset,#bridge-history button{min-height:44px}#destination,#bridge-asset{font-size:16px}}
+.ticket #bridge-asset{width:auto;min-width:94px;max-width:55%;font-size:14px}
+.ticket .route-list-heading{display:flex;align-items:center;justify-content:space-between}
+.ticket .route-list-heading button{min-height:32px}
+.ticket .route-comparison>p{margin:0}
+.ticket .route-option-head{flex-wrap:wrap}
+.ticket .route-option-head small{white-space:nowrap}

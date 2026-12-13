@@ -1,3 +1,5 @@
+import {initBridge} from './bridge.js';
+import {LIFI_ROUTER} from '../lib/lifi-validation.js';
 import {createWalletClient,createPublicClient,custom,http,formatUnits,erc20Abi,parseEventLogs,isAddress} from 'viem';
 import {base} from 'viem/chains';
 import {NATIVE_TOKEN,USDC,CRYPTO,SOURCES,CLASSIC,KYBER_ROUTER} from '../lib/contracts.js';
@@ -25,6 +27,7 @@ function stored(key,fallback){try{const v=JSON.parse(localStorage.getItem(key));
 const favorites=new Set(stored('stockline.base.favorites',[]));
 function save(key,value){try{localStorage.setItem(key,JSON.stringify(value));}catch{status('Browser storage is unavailable; history and favorites will not persist.');}}
 document.querySelector('#app').innerHTML=template;
+const bridge=initBridge({$,state,usdToken,nativeToken,resetQuote,updateSide,stored,save,json,esc});
 const chart=createChart($('chart'),$('chart-tooltip'),n=>String.fromCharCode(36)+number(n,6));
 function status(text){$('status').textContent=text;}
 function report(e){const text=describeError(e);$('error-message').textContent=text;$('error-banner').hidden=false;status(text);}
@@ -166,7 +169,7 @@ function bindProvider(provider){if(boundProviders.has(provider))return;boundProv
 async function connect(provider=activeProvider()){
   if(!provider)throw new Error('Open Stockline in an EVM wallet browser or install MetaMask / Coinbase Wallet.');
   state.provider=provider;bindProvider(provider);const [account]=await provider.request({method:'eth_requestAccounts'});if(!account)throw new Error('No wallet account returned.');
-  state.account=account;state.eth=null;state.balances.clear();state.portfolioLoaded=false;$('connect').textContent=account.slice(0,6)+'…'+account.slice(-4);renderAccount();walletUi.render();status('Wallet connected. Review a swap to fetch executable routing.');await refreshAccount();
+  invalidate();state.account=account;state.eth=null;state.balances.clear();state.portfolioLoaded=false;$('connect').textContent=account.slice(0,6)+'…'+account.slice(-4);renderAccount();walletUi.render();status('Wallet connected. Review your order for a fresh quote.');await refreshAccount();
 }
 async function assertWallet(expected=state.account){const [current]=await activeProvider().request({method:'eth_accounts'});if(!expected||current?.toLowerCase()!==expected.toLowerCase())throw new Error('Wallet account changed. Reconnect and review again.');}
 async function ensureBase(){
@@ -228,7 +231,7 @@ async function scanApprovals(){
   panel.textContent='Reading allowances on Base…';
   const selected=[usdToken,state.payToken,state.receiveToken,state.selected,...state.balances.values()].filter(t=>t&&!t.discovered&&isAddress(t.contract_address));
   const tokens=[...new Map(selected.map(t=>[t.contract_address.toLowerCase(),t])).values()].slice(0,40);
-  const routers=[...new Map([{name:'KyberSwap',router:KYBER_ROUTER},...SOURCES,CLASSIC].map(t=>[t.router.toLowerCase(),t])).values()];
+  const routers=[...new Map([{name:'KyberSwap',router:KYBER_ROUTER},{name:'LI.FI',router:LIFI_ROUTER},...SOURCES,CLASSIC].map(t=>[t.router.toLowerCase(),t])).values()];
   const pairs=tokens.flatMap(token=>routers.map(router=>({token,router})));
   let rows=[],failed=0;
   for(let i=0;i<pairs.length;i+=40){
@@ -274,44 +277,60 @@ function renderAccount(){
   $('positions').innerHTML='<div class="account-scope"><span>'+ (state.tab==='portfolio'?'Listed & imported token balances':'Selected swap assets')+'</span><small>'+(state.accountTime?'Updated '+new Date(state.accountTime).toLocaleTimeString():'Refresh to load balances')+'</small></div><div class="asset-table-heading"><span>Asset</span><span>Balance</span><span>Est. value</span><span></span></div>'+native+visible.map(b=>'<article class="asset-row"><div class="asset-identity"><b>'+esc(b.symbol)+(b.discovered?' <span>Unlisted</span>':b.imported?' <span>Imported</span>':'')+'</b><small>'+esc(b.name)+'</small></div><div class="asset-amount" title="'+esc(state.hideBalances?'Amount hidden':b.raw==null?'Balance read failed':formatUnits(b.raw,b.decimals))+'">'+esc(privateValue(b.raw==null?'Unavailable':qty(b.raw,b.decimals)))+'<small>'+esc(b.symbol)+'</small></div><div class="asset-value">'+privateValue(usd(b.value))+'<small>'+ (b.raw==null?'Balance read failed':b.value==null?'No fresh price':b.priceSource)+'</small></div>'+(b.discovered?'<a class="asset-row-action" href="https://basescan.org/token/'+esc(b.contract_address)+'" target="_blank" rel="noopener noreferrer">Details</a>':'<button class="asset-row-action" data-asset-trade="'+esc(b.contract_address)+'">Trade</button>')+'</article>').join('')+(!native&&!visible.length?'<div class="asset-no-results"><b>'+(query?'No matching assets':'No token balances in this view')+'</b><p>'+(query?'Try another name or address.':'Receive assets on Base, import a token or enable zero balances.')+'</p><button data-receive>View receive address</button></div>':'')+'<p class="account-disclaimer">Values use recent pool prices or issuer reference NAV when available. Unpriced assets, failed balance reads and ETH are excluded from the subtotal. Listed/imported tokens are scanned; optional explorer discovery may be incomplete. Unlisted tokens are not verified for trading.</p>'+(state.tab==='portfolio'?'<div class="asset-discovery"><button class="asset-row-action" id="discover-assets" '+(state.loadingAccount?'disabled':'')+'>'+(state.discoveryAccount===state.account?'Rescan wallet':'Discover other assets')+'</button><small>'+esc(state.discoveryAccount===state.account?(state.discoveryStatus||'Scanning…'):'Uses Blockscout with your public wallet address; unknown tokens remain read-only.')+'</small></div>':'');
   const discover=$('discover-assets');if(discover)discover.onclick=()=>{state.discoveryAccount=state.account;state.discoveryStatus='Scanning…';discover.disabled=true;void refreshAccount();};
   document.querySelectorAll('[data-receive]').forEach(b=>b.onclick=()=>walletUi.openReceive());
-  document.querySelectorAll('[data-asset-trade]').forEach(b=>b.onclick=()=>{const token=state.markets.find(m=>m.contract_address.toLowerCase()===b.dataset.assetTrade.toLowerCase())||usdToken;state.payToken=token;state.receiveToken=token.contract_address.toLowerCase()===USDC?state.selected:usdToken;state.customPair=true;resetQuote();updateSide();location.hash='/trade';page('trade');mobile('trade');});
+  document.querySelectorAll('[data-asset-trade]').forEach(b=>b.onclick=()=>{bridge.setMode(false);const token=state.markets.find(m=>m.contract_address.toLowerCase()===b.dataset.assetTrade.toLowerCase())||usdToken;state.payToken=token;state.receiveToken=token.contract_address.toLowerCase()===USDC?state.selected:usdToken;state.customPair=true;resetQuote();updateSide();location.hash='/trade';page('trade');mobile('trade');});
 }
 
 function setTab(tab){state.tab=tab;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));renderAccount();if(tab==='portfolio'&&!state.portfolioLoaded)refreshAccount();}
 function updateSide(){
-  const token=state.payToken;
-  $('size-label').textContent='You pay';$('input-token').textContent=token?.symbol||'—';$('receive-label').textContent='You receive';$('choose-output').textContent=(state.receiveToken?.symbol||'Select token')+' ▾';$('review').textContent=state.account?'Review swap':'Connect wallet to trade';
+  const {sell:token}=bridge.trade();bridge.render();
+  $('size-label').textContent='You pay';$('input-token').textContent=token?.symbol||'—';$('receive-label').textContent='You receive';$('choose-output').textContent=(state.receiveToken?.symbol||'Select token')+' ▾';$('review').textContent=state.account?(bridge.active()?'Review bridge':'Review swap'):'Connect wallet to trade';
   const b=isNative(token)?{raw:state.eth,decimals:18}:token?state.balances.get(token.contract_address.toLowerCase()):null;
   $('balance-label').textContent=!state.account?'Connect wallet to view balance':b?.raw!=null?'Available: '+qty(b.raw,b.decimals)+' '+token.symbol:'Balance unavailable';$('native-balance-note').hidden=!state.account;$('native-balance-note').textContent=state.account?'Base ETH: '+(state.eth==null?'Unavailable':qty(state.eth,18))+' · Gas balance'+(isNative(token)?' · Keep ETH for network fees':''):'';
 }
 
-function showQuoteMetrics(q,sell,buy,amount,fee,reviewed=false){const input=Number(formatUnits(BigInt(amount),sell.decimals)),output=Number(formatUnits(BigInt(q.amountOut),buy.decimals));$('quote-rate').textContent=input>0&&output>0&&Number.isFinite(output/input)?'1 '+sell.symbol+' ≈ '+number(output/input,8)+' '+buy.symbol:'Unavailable';$('quote-fee').textContent=fee;$('quote-metric-note').textContent=reviewed?'Reviewed estimate · wallet confirmation still required':'Indicative estimate · review before signing';$('quote-metrics').hidden=false;}
+function showProviderFees(q,buy,reviewed){
+  const panel=$('provider-fees'),rows=q.feeCosts||[];
+  panel.hidden=!rows.length&&!buy.network;
+  panel.replaceChildren();
+  if(buy.network){
+    const detail=document.createElement('p');
+    detail.textContent='Base → '+buy.network+(q.executionDuration?' · ~'+Math.ceil(q.executionDuration/60)+' min':'')+(reviewed?' · Recipient '+q.recipient:' · Same wallet');
+    panel.append(detail);
+  }
+  for(const fee of rows){
+    const row=document.createElement('div'),value=document.createElement('b');
+    const amount=fee.amount!=null&&Number.isInteger(fee.decimals)&&fee.decimals>=0&&fee.decimals<=36?formatUnits(BigInt(fee.amount),fee.decimals)+' '+fee.symbol:usd(fee.amountUSD);
+    row.append(fee.name+(fee.included?' (included)':''),value);
+    value.textContent=amount;panel.append(row);
+  }
+}
+function showQuoteMetrics(q,sell,buy,amount,fee,reviewed=false){showProviderFees(q,buy,reviewed);const input=Number(formatUnits(BigInt(amount),sell.decimals)),output=Number(formatUnits(BigInt(q.amountOut),buy.decimals));$('quote-rate').textContent=input>0&&output>0&&Number.isFinite(output/input)?'1 '+sell.symbol+' ≈ '+number(output/input,8)+' '+buy.symbol:'Unavailable';$('quote-fee').textContent=fee;$('quote-metric-note').textContent=reviewed?'Reviewed estimate · wallet confirmation still required':'Indicative estimate · review before signing';$('quote-metrics').hidden=false;}
 function schedulePreview(){
   clearTimeout(previewTimer);
-  const sell=state.payToken,buy=state.receiveToken,value=$('size').value.trim();
+  const {sell,buy,toChain}=bridge.trade(),value=$('size').value.trim();
   if(!value){status('Enter an amount to see the estimated receive quantity.');return;}if(!sell||!buy)return;
-  if(sell.contract_address.toLowerCase()===buy.contract_address.toLowerCase()){status('Choose two different tokens.');return;}
+  if(toChain===8453&&sell.contract_address.toLowerCase()===buy.contract_address.toLowerCase()){status('Choose two different tokens.');return;}
   try{strictUnits(value,sell.decimals);}catch{status('Enter a positive amount within the token decimal limit.');return;}
   $('output').textContent='Fetching quote…';$('output').setAttribute('aria-busy','true');
   previewTimer=setTimeout(previewSwap,600);
 }
 async function previewSwap(){
   if(state.busy)return;
-  const sell=state.payToken,buy=state.receiveToken,version=state.version;
+  const {sell,buy,toChain}=bridge.trade(),version=state.version;
   const recipient=state.account||'0x000000000000000000000000000000000000dead';
   const controller=new AbortController();previewController=controller;
   try{
     const amount=strictUnits($('size').value,sell.decimals),slippageBps=Number($('slippage').value);
-    const q=await json('/api/quote?'+new URLSearchParams({sellToken:sell.contract_address,buyToken:buy.contract_address,sellAmount:amount.toString(),taker:recipient,provider:$('route-provider').value,slippageBps:String(slippageBps)}),{signal:controller.signal});
+    const q=await json('/api/quote?'+new URLSearchParams({toChain,sellToken:sell.contract_address,buyToken:buy.contract_address,sellAmount:amount.toString(),taker:recipient,provider:$('route-provider').value,slippageBps:String(slippageBps)}),{signal:controller.signal});
     if(controller.signal.aborted||version!==state.version||state.busy)return;
-    validateSwap(q,{tokenIn:sell.contract_address,tokenOut:buy.contract_address,recipient,amountIn:amount.toString(),slippageBps});
+    validateSwap(q,{toChain,provider:$('route-provider').value,tokenIn:sell.contract_address,tokenOut:buy.contract_address,recipient,amountIn:amount.toString(),slippageBps});
     if(q.chainId!==8453||Date.now()-q.created>20000)throw new Error('Price estimate expired. Change the amount to retry.');
     $('receive-label').textContent='You receive · estimated';
     $('output').textContent=compactUnits(q.amountOut,buy.decimals)+' '+buy.symbol;$('output').title=formatUnits(BigInt(q.amountOut),buy.decimals)+' '+buy.symbol;
     $('minimum').textContent=compactUnits(q.minAmountOut,buy.decimals)+' '+buy.symbol;$('minimum').title=formatUnits(BigInt(q.minAmountOut),buy.decimals)+' '+buy.symbol;
     $('execution').textContent=q.provider;$('gas-preview').textContent=q.gasUsd?usd(q.gasUsd):'Checked on review';
     $('route-preview').textContent=sell.symbol+' → '+q.sources.join(' + ')+' → '+buy.symbol;$('route-preview').hidden=false;renderComparison(q,buy);
-    showQuoteMetrics(q,sell,buy,amount,q.gasUsd!=null?usd(q.gasUsd):'Checked on review');state.previewAt=Date.now();status('Live estimate. '+(state.account?'Review swap to check your balance and fetch a fresh executable quote.':'Connect your wallet when ready to swap.'));
+    showQuoteMetrics(q,sell,buy,amount,q.gasUsd!=null?usd(q.gasUsd):'Checked on review');state.previewAt=Date.now();status('Live estimate. '+(state.account?'Review to check your balance and get a fresh quote.':'Connect your wallet to review.'));
   }catch(e){
     if(controller.signal.aborted||version!==state.version||state.busy)return;
     $('output').textContent='Quote unavailable';$('minimum').textContent='—';status(describeError(e));
@@ -319,41 +338,45 @@ async function previewSwap(){
 }
 
 async function review(){
-  resetQuote(false);if(!state.account)throw new Error('Connect your wallet before reviewing a swap.');if(!state.selected)throw new Error('Select a market.');await ensureBase();
-  const selected=state.selected,account=state.account,version=state.version,buy=state.buy;
-  const sellToken=state.payToken,buyToken=state.receiveToken;if(!sellToken||!buyToken||sellToken.contract_address.toLowerCase()===buyToken.contract_address.toLowerCase())throw new Error('Choose two different tokens.');
+  resetQuote(false);if(!state.account)throw new Error('Connect your wallet before reviewing a swap.');if(!bridge.active()&&!state.selected)throw new Error('Select a market.');await ensureBase();
+  const selected=state.selected,account=state.account,version=state.version;
+  const {sell:sellToken,buy:buyToken,toChain}=bridge.trade();if(!sellToken||!buyToken||(toChain===8453&&sellToken.contract_address.toLowerCase()===buyToken.contract_address.toLowerCase()))throw new Error('Choose two different tokens.');
   const amount=strictUnits($('size').value,sellToken.decimals),slippageBps=Number($('slippage').value);
-  status('Finding executable liquidity on Base…');
-  const q=await json('/api/quote?'+new URLSearchParams({sellToken:sellToken.contract_address,buyToken:buyToken.contract_address,sellAmount:amount.toString(),taker:account,provider:$('route-provider').value,slippageBps:String(slippageBps)}));
+  status(bridge.active()?'Checking LI.FI bridge routes…':'Finding executable liquidity on Base…');
+  const q=await json('/api/quote?'+new URLSearchParams({toChain,sellToken:sellToken.contract_address,buyToken:buyToken.contract_address,sellAmount:amount.toString(),taker:account,provider:$('route-provider').value,slippageBps:String(slippageBps)}));
   if(version!==state.version||selected!==state.selected||account!==state.account)throw new Error('Order inputs changed. Review again.');
-  validateSwap(q,{tokenIn:sellToken.contract_address,tokenOut:buyToken.contract_address,recipient:account,amountIn:amount.toString(),slippageBps});
+  validateSwap(q,{toChain,provider:$('route-provider').value,tokenIn:sellToken.contract_address,tokenOut:buyToken.contract_address,recipient:account,amountIn:amount.toString(),slippageBps});
   if(q.chainId!==8453||Date.now()-q.created>20000||q.deadline<Math.floor(Date.now()/1000)+20)throw new Error('Route expired. Review again.');
   const nativeIn=isNative(sellToken);const [balance,allowance,eth,gasPrice]=await Promise.all([nativeIn?client.getBalance({address:account}):client.readContract({address:sellToken.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[account]}),nativeIn?Promise.resolve(amount):client.readContract({address:sellToken.contract_address,abi:erc20Abi,functionName:'allowance',args:[account,q.spender]}),client.getBalance({address:account}),client.getGasPrice()]);
   if(nativeIn&&eth<=amount)throw new Error('Leave some ETH to pay network fees.');
   if(version!==state.version||account!==state.account)throw new Error('Wallet or order changed. Review again.');
   if(balance<amount)throw new Error(`Insufficient ${sellToken.symbol} balance.`);if(eth===0n)throw new Error('You need Base ETH to pay network gas.');
   if(allowance>=amount)await client.call({account,to:q.to,data:attributedData(q.data),value:BigInt(q.value||0)});
+  if(version!==state.version||account!==state.account||Date.now()-q.created>20000)throw new Error('Quote expired or order changed. Review again.');
   const needsApproval=allowance<amount;
   state.quote={...q,account,version,selected,sell:sellToken,buy:buyToken,slippageBps,needsApproval,reviewed:Date.now()};
   $('output').textContent=formatUnits(BigInt(q.amountOut),buyToken.decimals)+' '+buyToken.symbol;$('minimum').textContent=formatUnits(BigInt(q.minAmountOut),buyToken.decimals)+' '+buyToken.symbol;$('execution').textContent=q.provider;
   $('gas-preview').textContent=q.gasUsd?usd(q.gasUsd)+(needsApproval?' + approval gas':''):(q.gasEstimate?qty(BigInt(q.gasEstimate)*gasPrice,18)+' ETH*':'Wallet estimate');
   $('allowance').textContent=nativeIn?'Not required for ETH':needsApproval?'Exact amount required':'Already sufficient';showQuoteMetrics(q,sellToken,buyToken,amount,$('gas-preview').textContent,true);
-  $('route-preview').textContent=sellToken.symbol+' → '+q.sources.join(' + ')+' → '+buyToken.symbol;$('route-preview').hidden=false;renderComparison(q,buyToken);$('submit').textContent=needsApproval?'Approve exact amount':'Sign swap in wallet';$('submit').hidden=false;
-  status(`${q.notice?q.notice+' ':''}Review the output, minimum received and route. ${needsApproval?'First approve the exact sell amount, then fetch a new quote.':'Confirming sends a real Base swap.'}${!q.gasUsd?' *ETH estimate excludes Base L1 data fee.':''}`);
+  $('route-preview').textContent=sellToken.symbol+' → '+q.sources.join(' + ')+' → '+buyToken.symbol;$('route-preview').hidden=false;renderComparison(q,buyToken);$('submit').textContent=needsApproval?'Approve exact amount':buyToken.network?'Sign bridge in wallet':'Sign swap in wallet';$('submit').hidden=false;
+  status(`${q.notice?q.notice+' ':''}Review the output, minimum received and route. ${needsApproval?'First approve the exact sell amount, then fetch a new quote.':buyToken.network?'Confirming sends funds from Base to '+buyToken.network+'. Delivery is separate from Base confirmation.':'Confirming sends a real Base swap.'}${!q.gasUsd?' *ETH estimate excludes Base L1 data fee.':''}`);
 }
 
 async function submit(){
   const q=state.quote;if(!q||q.version!==state.version||q.account!==state.account||q.selected!==state.selected||Date.now()-q.created>20000)throw new Error('Quote expired or order changed. Review again.');
-  validateSwap(q,{tokenIn:q.sell.contract_address,tokenOut:q.buy.contract_address,recipient:q.account,amountIn:q.amountIn,slippageBps:q.slippageBps});
+  const {toChain}=bridge.trade();
+  validateSwap(q,{toChain,provider:$('route-provider').value,tokenIn:q.sell.contract_address,tokenOut:q.buy.contract_address,recipient:q.account,amountIn:q.amountIn,slippageBps:q.slippageBps});
   invalidate();await assertWallet(q.account);await ensureBase();
   const nativeIn=isNative(q.sell),value=BigInt(q.value||0);const balance=nativeIn?await client.getBalance({address:q.account}):await client.readContract({address:q.sell.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[q.account]});if(balance<BigInt(q.amountIn))throw new Error('Insufficient sell-token balance.');
   const allowance=nativeIn?BigInt(q.amountIn):await client.readContract({address:q.sell.contract_address,abi:erc20Abi,functionName:'allowance',args:[q.account,q.spender]});
+  if((allowance<BigInt(q.amountIn))!==q.needsApproval)throw new Error('Allowance changed. Review again.');
   if(allowance<BigInt(q.amountIn)){
     await assertWallet(q.account);
+    if(Date.now()-q.created>20000)throw new Error('Quote expired. Review again.');
     status('Confirm exact-amount approval in your wallet.');
     const hash=await state.wallet.writeContract({address:q.sell.contract_address,abi:erc20Abi,functionName:'approve',args:[q.spender,BigInt(q.amountIn)]});status('Approval submitted: '+hash);
     const r=await client.waitForTransactionReceipt({hash});if(r.status!=='success')throw new Error('Token approval reverted.');
-    status('Approval confirmed. Review again to fetch a fresh swap quote.');await refreshAccount();return;
+    status('Approval confirmed. Review again for a fresh quote.');await refreshAccount();return;
   }
   if(Date.now()-q.created>20000)throw new Error('Quote expired during wallet checks. Review again.');
   const simulation=await client.call({account:q.account,to:q.to,data:attributedData(q.data),value});if(!simulation)throw new Error('Swap simulation did not complete.');
@@ -362,7 +385,16 @@ async function submit(){
   const gas=await client.estimateGas({account:q.account,to:q.to,data:attributedData(q.data),value});
   await assertWallet(q.account);
   const gasLimit=gas*120n/100n;const fee=await client.estimateFeesPerGas();const feeCap=fee.maxFeePerGas??fee.gasPrice??await client.getGasPrice();if(await client.getBalance({address:q.account})<=value+gasLimit*feeCap)throw new Error('Insufficient ETH for swap value and estimated network fees.');await ensureBase();await assertWallet(q.account);if(Date.now()-q.created>20000)throw new Error('Quote expired. Review again.');const hash=await state.wallet.sendTransaction({account:q.account,to:q.to,data:q.data,value,gas:gasLimit});
-  status('Swap submitted: '+hash);const receipt=await client.waitForTransactionReceipt({hash});
+  if(toChain!==8453)bridge.record(q,hash,'Submitted on Base');
+  status((toChain!==8453?'Bridge':'Swap')+' submitted: '+hash);
+  const receipt=await client.waitForTransactionReceipt({hash});
+  if(toChain!==8453){
+    const ok=receipt.status==='success';
+    bridge.record(q,hash,ok?'Base confirmed · delivery pending':'Reverted on Base');
+    if(!ok)throw new Error('Bridge reverted on Base. Receipt: '+hash);
+    status('Base confirmed. Check the bridge status below for delivery to '+q.buy.network+'.');
+    state.portfolioLoaded=false;await refreshAccount();return;
+  }
   if(receipt.status!=='success')throw new Error('Swap reverted. Receipt: '+hash);
   const transfers=parseEventLogs({abi:erc20Abi,eventName:'Transfer',logs:receipt.logs,strict:false});
   const received=transfers.filter(t=>t.address.toLowerCase()===q.buy.contract_address.toLowerCase()&&t.args.to?.toLowerCase()===q.account.toLowerCase()).reduce((sum,t)=>sum+(t.args.value||0n),0n);
@@ -378,13 +410,14 @@ async function run(fn){
 
 
 function renderComparison(q,token){
-  const panel=$('route-comparison'),rows=(q.alternatives||[]).filter(r=>['kyber','uniswap','slipstream','classic'].includes(r.routeId));
+  const panel=$('route-comparison'),rows=(q.alternatives||[]).filter(r=>['kyber','uniswap','slipstream','classic','lifi','across','polymerStandard'].includes(r.routeId));
   panel.hidden=!rows.length;if(!rows.length)return;
   const pref=$('route-provider').value;
-  const highest=rows.reduce((best,r)=>BigInt(r.amountOut)>BigInt(best.amountOut)?r:best,rows[0]);
+  const best=rows[0];
   panel.innerHTML='<div class="route-list-heading"><b>Available routes</b><button type="button" id="route-auto" aria-pressed="'+(pref==='auto')+'">Auto</button></div><p>'+esc(q.comparisonBasis||'Route comparison')+' · estimates</p><div class="route-options">'+rows.map(r=>{
     const selected=r.routeId===q.routeId;
-    return '<button type="button" class="route-option '+(selected?'route-selected':'')+'" data-route-choice="'+esc(r.routeId)+'" aria-pressed="'+selected+'"><span class="route-option-head"><b>'+esc(r.provider)+'</b><small>'+(r.routeId===highest.routeId?'Best return':'')+(selected?' · Selected':'')+'</small></span><strong>'+esc(formatUnits(BigInt(r.amountOut),token.decimals)+' '+token.symbol)+'</strong><small>Min. '+esc(formatUnits(BigInt(r.minAmountOut),token.decimals)+' '+token.symbol)+'</small><small>Est. network fee: '+(r.gasUsd!=null?esc(usd(r.gasUsd)):'Unavailable')+'</small></button>';
+    const badge=[r.routeId===best.routeId?(q.comparisonBasis?.includes('minus')?'Best net':'Best output'):'',selected?'Selected':''].filter(Boolean).join(' · ');
+    return '<button type="button" class="route-option '+(selected?'route-selected':'')+'" data-route-choice="'+esc(r.routeId)+'" aria-pressed="'+selected+'"><span class="route-option-head"><b>'+esc(r.provider)+'</b><small>'+badge+'</small></span><strong>'+esc(formatUnits(BigInt(r.amountOut),token.decimals)+' '+token.symbol)+'</strong><small>Min. '+esc(formatUnits(BigInt(r.minAmountOut),token.decimals)+' '+token.symbol)+'</small><small>Est. network fee: '+(r.gasUsd!=null?esc(usd(r.gasUsd)):'Unavailable')+(token.network&&r.executionDuration?' · ~'+Math.ceil(r.executionDuration/60)+' min':'')+'</small></button>';
   }).join('')+'</div>';
   const selectRoute=id=>{if(state.busy)return;$('route-provider').value=id;resetQuote();};
   $('route-auto').onclick=()=>selectRoute('auto');
@@ -432,8 +465,8 @@ const walletUi=initWalletUI({state,connect,refreshAccount,run,toast,formatUnits,
 $('header-balance').onclick=()=>walletUi.open();$('asset-search').oninput=renderAccount;$('show-zero').onchange=renderAccount;$('hide-balances').onclick=()=>{state.hideBalances=!state.hideBalances;$('hide-balances').textContent=state.hideBalances?'Show amounts':'Hide amounts';$('hide-balances').setAttribute('aria-pressed',String(state.hideBalances));renderAccount();};
 $('connect').onclick=()=>walletUi.open();$('portfolio-wallet').onclick=()=>walletUi.open();$('review').onclick=()=>state.account?run(review):walletUi.open();$('submit').onclick=()=>run(submit);$('refresh').onclick=load;$('retry').onclick=load;$('account-refresh').onclick=()=>run(refreshAccount);$('dismiss-error').onclick=()=>{$('error-banner').hidden=true;};$('search').oninput=list;$('market-sort').onchange=list;for(const name of ['sma','ema','volume'])$('indicator-'+name).onclick=()=>{const b=$('indicator-'+name),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));chart.indicator(name,on);};
 for(const id of ['size','slippage','route-provider'])$(id).oninput=resetQuote;
-function setSwapSide(id){if(state.busy||!state.selected)return;state.buy=id==='buy';state.customPair=false;state.payToken=state.buy?usdToken:state.selected;state.receiveToken=state.buy?state.selected:usdToken;if(state.payToken?.contract_address.toLowerCase()===state.receiveToken?.contract_address.toLowerCase())state.receiveToken=CRYPTO.find(t=>t.symbol==='WETH');resetQuote();updateSide();refreshAccount();}
-function setAmountPercent(percent){if(state.busy)return;if(isNative(state.payToken)){if(state.account&&state.eth!=null){const reserve=state.eth/20n>10000000000000n?state.eth/20n:10000000000000n;const spendable=state.eth>reserve?state.eth-reserve:0n;$('size').value=formatUnits(spendable*BigInt(percent)/100n,18);resetQuote();}else status('Connect wallet and refresh ETH balance.');return;}const token=state.payToken?.contract_address.toLowerCase(),balance=state.balances.get(token);if(state.account&&balance?.raw!=null){$('size').value=formatUnits(balance.raw*BigInt(percent)/100n,balance.decimals);resetQuote();}else status('Connect your wallet and refresh balances first.');}$('max').onclick=()=>setAmountPercent(100);document.querySelectorAll('[data-amount-percent]').forEach(b=>b.onclick=()=>setAmountPercent(Number(b.dataset.amountPercent)));
+function setSwapSide(id){if(state.busy||!state.selected)return;bridge.setMode(false);state.buy=id==='buy';state.customPair=false;state.payToken=state.buy?usdToken:state.selected;state.receiveToken=state.buy?state.selected:usdToken;if(state.payToken?.contract_address.toLowerCase()===state.receiveToken?.contract_address.toLowerCase())state.receiveToken=CRYPTO.find(t=>t.symbol==='WETH');resetQuote();updateSide();refreshAccount();}
+function setAmountPercent(percent){if(state.busy)return;const {sell}=bridge.trade();if(isNative(sell)){if(state.account&&state.eth!=null){const reserve=state.eth/20n>10000000000000n?state.eth/20n:10000000000000n;const spendable=state.eth>reserve?state.eth-reserve:0n;$('size').value=formatUnits(spendable*BigInt(percent)/100n,18);resetQuote();}else status('Connect wallet and refresh ETH balance.');return;}const token=sell?.contract_address.toLowerCase(),balance=state.balances.get(token);if(state.account&&balance?.raw!=null){$('size').value=formatUnits(balance.raw*BigInt(percent)/100n,balance.decimals);resetQuote();}else status('Connect your wallet and refresh balances first.');}$('max').onclick=()=>setAmountPercent(100);document.querySelectorAll('[data-amount-percent]').forEach(b=>b.onclick=()=>setAmountPercent(Number(b.dataset.amountPercent)));
 document.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{state.category=b.dataset.category;document.querySelectorAll('[data-category]').forEach(i=>i.classList.toggle('active',i===b));list();});
 $('favorites-filter').onclick=()=>{state.favoritesOnly=!state.favoritesOnly;$('favorites-filter').classList.toggle('active',state.favoritesOnly);$('favorites-filter').setAttribute('aria-pressed',String(state.favoritesOnly));list();};
 document.querySelectorAll('[data-interval]').forEach(b=>b.onclick=()=>{state.interval=b.dataset.interval;state.chartTime=0;state.observedOnly=false;chart.render([]);document.querySelectorAll('[data-interval]').forEach(i=>i.classList.toggle('active',i===b));loadCandles();});
@@ -446,7 +479,7 @@ window.addEventListener('online',()=>{connection('Reconnecting');load();});
 setInterval(()=>{
   const session=usSession();$('session').textContent=`US equity session: ${session.open?'scheduled open':'scheduled closed'} · ${session.time}`;$('session').title='Standard NYSE calendar; exceptional closures are not covered. Pool trading availability is independent.';
   $('updated').textContent=state.marketTime?'Pool data '+Math.floor((Date.now()-state.marketTime)/1000)+'s old'+(state.accountTime?' · balances '+Math.floor((Date.now()-state.accountTime)/1000)+'s old':''):'Market data unavailable';
-  if(state.previewAt&&Date.now()-state.previewAt>20000){state.previewAt=0;$('quote-metrics').hidden=true;$('receive-label').textContent='You receive · previous estimate';}
+  if(state.previewAt&&Date.now()-state.previewAt>20000){state.previewAt=0;$('quote-metrics').hidden=true;$('route-comparison').hidden=true;$('receive-label').textContent='You receive · previous estimate';}
   if(state.quote){const left=Math.max(0,Math.floor((20000-Date.now()+state.quote.created)/1000));$('quote-expiry').textContent='Quote valid for '+left+'s';if(left===0){invalidate();status('Quote expired. Review again for an executable route.');}}
   if(state.marketTime&&Date.now()-state.marketTime>90000)connection('Market data stale');
 },1000);
