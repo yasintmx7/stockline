@@ -180,9 +180,9 @@ async function refreshAccount(){
   if(state.loadingAccount){state.refreshAccountPending=true;return;}state.loadingAccount=true;const account=state.account,selection=state.selection;
   try{
     const tokens=tokensForBalance();
-    const [balances,eth]=await Promise.all([client.multicall({contracts:tokens.map(t=>({address:t.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[account]})),allowFailure:true,batchSize:4096}),client.getBalance({address:account})]);
+    const [reads,native]=await Promise.allSettled([client.multicall({contracts:tokens.map(t=>({address:t.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[account]})),allowFailure:true,batchSize:4096}),client.getBalance({address:account})]);const balances=reads.status==='fulfilled'?reads.value:tokens.map(()=>({status:'failure'}));const eth=native.status==='fulfilled'?native.value:null;
     if(account!==state.account)return;
-    tokens.forEach((t,i)=>state.balances.set(t.contract_address.toLowerCase(),{...t,raw:balances[i].status==='success'?balances[i].result:null}));state.eth=eth;state.accountTime=Date.now();if(state.tab==='portfolio')state.portfolioLoaded=true;renderAccount();updateSide();
+    tokens.forEach((t,i)=>state.balances.set(t.contract_address.toLowerCase(),{...t,raw:balances[i]?.status==='success'?balances[i].result:null}));state.eth=eth;state.accountTime=Date.now();pickerBalanceTime=0;if(state.tab==='portfolio')state.portfolioLoaded=true;renderAccount();updateSide();
   }catch(e){if(account===state.account){state.accountTime=0;$('positions').textContent='Balance reads failed: '+describeError(e);}}
   finally{state.loadingAccount=false;walletUi.render();if(state.refreshAccountPending){state.refreshAccountPending=false;void refreshAccount();}}
 }
