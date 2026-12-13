@@ -36,8 +36,8 @@ function number(n,digits=4){return Number.isFinite(Number(n))?Number(n).toLocale
 async function json(url,options={}){const r=await fetch(url,{...options,signal:options.signal||AbortSignal.timeout(45000)});let d;try{d=await r.json();}catch{throw new Error('Server response was invalid. Check the API deployment.');}if(!r.ok||d.error)throw new Error(d.error||`Request failed (${r.status})`);return d;}
 function mobile(view,preserve=false){
   if(view!=='chart'&&document.querySelector('.trade-content').classList.contains('chart-expanded'))setExpanded(false);
-  if(!preserve){state.page=view==='liquidity'?'liquidity':'trade';document.querySelector('main').dataset.page=state.page;$('liquidity-panel').hidden=state.page!=='liquidity';document.querySelectorAll('header [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===state.page));}
-  document.querySelector('main').dataset.mobileView=view;document.querySelectorAll('[data-mobile]').forEach(b=>{const active=b.dataset.mobile===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(matchMedia('(max-width:760px)').matches)window.scrollTo({top:0,behavior:'instant'});
+  if(!preserve){state.page=view==='liquidity'?'liquidity':view==='account'?'portfolio':'trade';document.querySelector('main').dataset.page=state.page;$('liquidity-panel').hidden=state.page!=='liquidity';document.querySelectorAll('header [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===state.page));}
+  document.querySelector('main').dataset.mobileView=view;document.querySelectorAll('[data-mobile]').forEach(b=>{const active=b.dataset.mobile===view;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});if(matchMedia('(max-width:760px)').matches)window.scrollTo({top:0,behavior:'auto'});
 }
 function page(next){state.page=next;document.querySelector('main').dataset.page=next;document.querySelectorAll('header [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===next));$('liquidity-panel').hidden=next!=='liquidity';if(next==='portfolio'){setTab('portfolio');mobile('account',true);}else if(next==='liquidity'){renderPools();mobile('liquidity',true);}else mobile('chart',true);}
 
@@ -367,7 +367,7 @@ $('favorites-filter').onclick=()=>{state.favoritesOnly=!state.favoritesOnly;$('f
 document.querySelectorAll('[data-interval]').forEach(b=>b.onclick=()=>{state.interval=b.dataset.interval;state.chartTime=0;state.observedOnly=false;chart.render([]);document.querySelectorAll('[data-interval]').forEach(i=>i.classList.toggle('active',i===b));loadCandles();});
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));
 document.querySelectorAll('header [data-page]').forEach(b=>b.onclick=()=>{location.hash='/'+(b.dataset.page==='trade'?'trade':b.dataset.page);if(state.screen==='exchange')page(b.dataset.page);});
-document.querySelectorAll('[data-mobile]').forEach(b=>b.onclick=()=>mobile(b.dataset.mobile));
+document.querySelectorAll('[data-mobile]').forEach(b=>b.onclick=()=>{const view=b.dataset.mobile;if(view==='account'){page('portfolio');}else if(view==='liquidity'){page('liquidity');}else{mobile(view);}});
 window.addEventListener('stockline:disconnect',()=>{pickerBalances.clear();pickerBalanceAccount=null;pickerBalanceTime=0;resetQuote();updateSide();renderAccount();});
 window.addEventListener('offline',()=>{invalidate();connection('Offline');report(new Error('Network offline.'));});
 window.addEventListener('online',()=>{connection('Reconnecting');load();});
