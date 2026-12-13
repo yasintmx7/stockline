@@ -1,6 +1,6 @@
 import {createWalletClient,createPublicClient,custom,http,formatUnits,erc20Abi,parseEventLogs,isAddress} from 'viem';
 import {base} from 'viem/chains';
-import {USDC,CRYPTO} from '../lib/contracts.js';
+import {USDC,CRYPTO,SOURCES,CLASSIC,KYBER_ROUTER} from '../lib/contracts.js';
 import {validateSwap} from '../lib/swap-validation.js';
 import {strictUnits,describeError,navState} from './spot-utils.js';
 import {createChart} from './chart.js';
@@ -218,11 +218,37 @@ async function refreshAccount(){
   }catch(e){if(account===state.account){state.accountTime=0;$('positions').textContent='Balance reads failed: '+describeError(e);}}
   finally{state.loadingAccount=false;if($('discover-assets'))$('discover-assets').disabled=false;walletUi.render();if(state.refreshAccountPending){state.refreshAccountPending=false;void refreshAccount();}}
 }
+let approvalScanId=0;
+async function scanApprovals(){
+  const account=state.account,id=++approvalScanId;
+  if(!account||state.tab!=='approvals')return;
+  const panel=$('approval-results');if(!panel)return;
+  panel.textContent='Reading allowances on Base…';
+  const selected=[usdToken,state.payToken,state.receiveToken,state.selected,...state.balances.values()].filter(t=>t&&!t.discovered&&isAddress(t.contract_address));
+  const tokens=[...new Map(selected.map(t=>[t.contract_address.toLowerCase(),t])).values()].slice(0,40);
+  const routers=[...new Map([{name:'KyberSwap',router:KYBER_ROUTER},...SOURCES,CLASSIC].map(t=>[t.router.toLowerCase(),t])).values()];
+  const pairs=tokens.flatMap(token=>routers.map(router=>({token,router})));
+  let rows=[],failed=0;
+  for(let i=0;i<pairs.length;i+=40){
+    if(id!==approvalScanId||account!==state.account||state.tab!=='approvals'||!panel.isConnected)return;
+    const group=pairs.slice(i,i+40);
+    try{
+      const reads=await client.multicall({contracts:group.map(({token,router})=>({address:token.contract_address,abi:erc20Abi,functionName:'allowance',args:[account,router.router]})),allowFailure:true,batchSize:4096});
+      group.forEach((pair,j)=>{const r=reads[j];if(r?.status!=='success'||typeof r.result!=='bigint')failed++;else if(r.result>0n)rows.push({...pair,amount:r.result});});
+    }catch{failed+=group.length;}
+  }
+  if(id!==approvalScanId||account!==state.account||state.tab!=='approvals'||!panel.isConnected)return;
+  panel.innerHTML='<p class="account-scope">'+esc(tokens.length+' tokens · '+routers.length+' configured routers · '+failed+' unavailable reads')+'</p>'+ (rows.length?rows.map(({token,router,amount})=>'<article class="approval-row"><div><b>'+esc(token.symbol)+'</b><small>'+esc(router.name)+'</small><a href="https://basescan.org/address/'+esc(router.router)+'" target="_blank" rel="noopener noreferrer">'+esc(router.router.slice(0,8)+'…'+router.router.slice(-6))+'</a></div><div><b>'+esc(state.hideBalances?'••••••':amount===2n**256n-1n?'Unlimited':formatUnits(amount,token.decimals))+'</b><small>Allowance</small></div></article>').join(''):'<p class="account-disclaimer">'+(failed?'No positive allowances found in successful reads. Some checks failed.':'No positive allowances found in the scanned scope.')+'</p>');
+}
 function renderAccount(){
-  $('account-summary').innerHTML='';$('asset-controls').hidden=!state.account||state.tab==='history';$('header-balance').hidden=!state.account;
+  $('account-summary').innerHTML='';$('asset-controls').hidden=!state.account||(state.tab==='history'||state.tab==='approvals');$('header-balance').hidden=!state.account;
   if(!state.account){$('positions').innerHTML='<div class="account-empty account-onboarding"><span class="empty-icon">'+walletIcon+'</span><div><strong>Connect your wallet</strong><p>View balances and confirmed swaps.</p></div><button data-connect>Connect wallet</button><a href="#/docs/wallet">Wallet help</a></div>';document.querySelector('[data-connect]').onclick=()=>walletUi.open();return;}
   const cash=state.balances.get(USDC),privateValue=text=>state.hideBalances?'••••••':text;
   $('header-balance').textContent=cash?.raw!=null?privateValue(qty(cash.raw,6))+' USDC':'Balances';
+  if(state.tab==='approvals'){
+    $('positions').innerHTML='<div class="approval-intro"><h3>Token approvals</h3><p>Inspect allowances for configured Stockline routers and up to 40 selected or previously loaded tokens. This is not a full wallet approval audit.</p><button class="asset-row-action" id="scan-approvals">Check approvals</button> <a href="https://revoke.cash/" target="_blank" rel="noopener noreferrer">Manage approvals on Revoke.cash</a></div><div id="approval-results" aria-live="polite"></div>';
+    $('scan-approvals').onclick=()=>void scanApprovals();return;
+  }
   if(state.tab==='history'){
     const rows=stored('stockline.base.swaps',[]).filter(h=>h.account?.toLowerCase()===state.account.toLowerCase());
     $('positions').innerHTML=rows.length?'<div class="history-toolbar"><span>Confirmed swaps in this browser</span><button id="export-history" '+(state.hideBalances?'disabled title="Show amounts before exporting"':'')+'>Export CSV ↓</button></div><div class="asset-table-heading"><span>Swap</span><span>Received / receipt</span></div>'+rows.map(h=>'<article class="history-row"><div><b>'+esc(h.sell)+' <span class="muted">→</span> '+esc(h.buy)+'</b><small>'+esc(new Date(h.time).toLocaleString())+'</small></div><div>'+esc(privateValue(h.received||'Confirmed'))+'<small><a href="https://basescan.org/tx/'+esc(h.hash)+'" target="_blank" rel="noreferrer">Confirmed · View receipt</a></small></div></article>').join(''):'<div class="account-empty history-empty"><span class="empty-icon" aria-hidden="true">—</span><div><strong>Your next move starts here.</strong><p>Confirmed Stockline swaps from this browser will appear here.</p></div><a href="#/trade">Explore markets →</a></div>';
