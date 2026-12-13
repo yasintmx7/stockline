@@ -74,5 +74,14 @@ export function initBridge({$,state,usdToken,nativeToken,resetQuote,updateSide,s
       }catch{button.textContent='Retry status';button.disabled=false;}
     });
   }
-  return {trade,active,setMode,render,record};
+  function selectNetwork(id){
+    if(state.busy)return;
+    if(id===8453){setMode(false);return;}
+    if(!destinations.some(d=>d.id===id))return;
+    if(active()&&destination().id===id)return;
+    chain.value=String(id);
+    if(active())configure();
+    else setMode(true);
+  }
+  return {trade,active,setMode,selectNetwork,render,record};
 }

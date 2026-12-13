@@ -21,6 +21,12 @@ Import using the **Vite** preset, root `./`, build `npm run build`, output `dist
 
 After deploying, check `/api/status`, `/api/stocks` and the market page. A deployment is not a verified funded trade.
 
+## Wallet and network selection
+
+The header and trade panel open the same network menu. Base is the only swap and bridge source. Selecting a destination opens Bridge with the eligible assets for that chain. Switching a wallet to Base requires an explicit action. The wallet panel displays the current wallet chain separately from balances read on Base.
+
+Stockline detects EIP-6963 and legacy injected wallets, including wallet browsers on mobile. The current tab remembers the provider identifier and checks existing permissions on reload. Disconnect clears the local selection. Account, provider and chain changes invalidate reviewed orders and the app checks the wallet again before requesting a signature.
+
 ## Execution routes
 
 | Mode | How it works | Dependencies |
