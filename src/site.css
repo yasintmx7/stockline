@@ -427,3 +427,58 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .ticket .route-comparison>p{margin:0}
 .ticket .route-option-head{flex-wrap:wrap}
 .ticket .route-option-head small{white-space:nowrap}
+
+/* Network and wallet controls */
+.app-header .header-actions [data-network],.ticket-heading button[data-network]{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid var(--ui-edge);border-radius:8px;padding:0 10px;
+  background:var(--ui-control);color:#cfdae4;font-weight:500;
+  font-size:12px;letter-spacing:0;text-transform:none;min-height:36px;min-width:0
+}
+.app-header .header-actions [data-network]{min-height:44px}
+[data-network] span{max-width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-network] i{flex-shrink:0}
+.app-header [data-network].off-base,.ticket-heading [data-network].off-base{color:#ffd392;border-color:#795934}
+[data-network].off-base i{background:#ffc66c;border-color:#c58d38}
+#wallet-message,#wallet-warning,.network-current{
+  padding:12px 14px;border-radius:9px;background:#30271b;color:#ffda97;
+  font-size:13px;line-height:1.5;margin:10px 0;overflow-wrap:anywhere
+}
+#wallet-message.pending,.network-current{color:#b4edd4;background:#192e29}
+#wallet-dialog:not(.wallet-picker-mode){border-color:#34404a;background:#151c22}
+.network-current,.wallet-picker-tools,.chain-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.network-current button,.wallet-picker-tools button,.wallet-link,.wallet-switch{
+  min-height:40px;color:var(--accent);font-size:13px;background:none;border:0;padding:0 4px
+}
+.network-current button{border:1px solid #4a7262;border-radius:7px;padding:0 10px;flex-shrink:0}
+.network-group{font-size:12px;font-weight:500;margin:20px 0 8px;color:var(--muted)}
+.network-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chain-row,.wallet-switch{width:100%;background:#1b242c;border:1px solid #33414c;border-radius:9px;padding:12px;text-align:left}
+.chain-row b{color:#e6eff6;font-size:13px;font-weight:500}
+.chain-row small{color:#a7b5c0;font-size:11px}
+.network-list .chain-row{align-items:flex-start;flex-direction:column;gap:5px}
+.chain-row:hover,.chain-row[aria-pressed=true],.wallet-switch{border-color:#50886f;background:#1b322a}
+.chain-row[aria-pressed=true] b::after{content:" ✓";color:var(--accent)}
+.wallet-switch{font-weight:600;text-align:center}
+.wallet-picker-tools{margin-top:12px}
+.wallet-picker-tools .wallet-guide{margin:0}
+.wallet-picker-tools button,.wallet-link{padding-left:0}
+.wallet-connected small{overflow-wrap:anywhere}
+.wallet-connected>div{min-width:0}
+@media(max-width:980px){.app-header .header-balance{display:none}}
+@media(max-width:760px){
+  .app-header .header-actions [data-network]{padding:0 8px;gap:5px;font-size:11px}
+  .app-header [data-network] span{max-width:64px}
+  .app-header .header-actions .wallet-button{gap:5px;padding-inline:9px}
+  .ticket-heading button[data-network]{min-height:40px}
+}
+@media(max-width:405px){
+  .app-header .brand{gap:4px;font-size:17px}
+  .app-header .wallet-button .icon{display:none}
+  .app-header [data-network] span{max-width:44px}
+  body[data-screen=exchange] .app-header{padding-inline:9px;gap:4px}
+}
+@media(max-width:350px){
+  body[data-screen=exchange] .app-header .brand>span{display:none}
+  .network-list .chain-row{padding:10px 8px}
+}
