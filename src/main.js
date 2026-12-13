@@ -175,6 +175,34 @@ async function ensureBase(){
   state.wallet=createWalletClient({account:state.account,chain:base,transport:custom(activeProvider()),dataSuffix:BUILDER_DATA_SUFFIX});
 }
 function tokensForBalance(){const m=state.selected;return [{contract_address:USDC,symbol:'USDC',name:'USD Coin',decimals:6,category:'stable'},...(state.tab==='portfolio'?state.markets:[m,state.payToken,state.receiveToken].filter(Boolean))].filter((t,i,a)=>a.findIndex(v=>v.contract_address.toLowerCase()===t.contract_address.toLowerCase())===i);}
+// Explorer discovery is opt-in; discovered tokens are read-only until manually imported.
+async function discoverPortfolio(account){
+  const known=new Set(tokensForBalance().map(t=>t.contract_address.toLowerCase()));
+  const found=new Map();let cursor=null;let complete=false;
+  for(let page=0;page<3;page++){
+    const query=new URLSearchParams({type:'ERC-20'});
+    if(cursor)for(const key of ['items_count','value','id'])if(typeof cursor[key]==='string'||typeof cursor[key]==='number')query.set(key,String(cursor[key]));
+    const data=await json('https://base.blockscout.com/api/v2/addresses/'+encodeURIComponent(account)+'/tokens?'+query,{signal:AbortSignal.timeout(10000)});
+    if(!Array.isArray(data.items))throw Error('Invalid explorer response');
+    for(const row of data.items){
+      const t=row.token,a=t?.address_hash;
+      if(t?.type!=='ERC-20'||typeof a!=='string'||!isAddress(a)||known.has(a.toLowerCase())||found.has(a.toLowerCase()))continue;
+      const decimals=Number(t.decimals);
+      if(t.decimals==null||!Number.isInteger(decimals)||decimals<0||decimals>36)continue;
+      found.set(a.toLowerCase(),{contract_address:a.toLowerCase(),symbol:String(t.symbol||'Unknown').slice(0,32),name:String(t.name||'Unlisted token').slice(0,100),decimals,discovered:true,category:'crypto'});
+      if(found.size>=80)break;
+    }
+    cursor=data.next_page_params;if(!cursor){complete=true;break;}if(found.size>=80)break;
+  }
+  const tokens=[...found.values()];
+  const verified=[];
+  for(let i=0;i<tokens.length;i+=20){
+    const group=tokens.slice(i,i+20);
+    const reads=await client.multicall({contracts:group.flatMap(t=>['balanceOf','decimals'].map(functionName=>({address:t.contract_address,abi:erc20Abi,functionName,args:functionName==='balanceOf'?[account]:[]}))),allowFailure:true,batchSize:4096});
+    group.forEach((t,j)=>{const b=reads[j*2],d=reads[j*2+1];if(b?.status==='success'&&d?.status==='success'&&typeof b.result==='bigint'&&b.result>0n&&Number(d.result)===t.decimals)verified.push({...t,raw:b.result});});
+  }
+  return {tokens:verified,complete};
+}
 async function refreshAccount(){
   if(!state.account){renderAccount();updateSide();return;}
   if(state.loadingAccount){state.refreshAccountPending=true;return;}state.loadingAccount=true;const account=state.account,selection=state.selection;
@@ -182,9 +210,13 @@ async function refreshAccount(){
     const tokens=tokensForBalance();
     const [reads,native]=await Promise.allSettled([client.multicall({contracts:tokens.map(t=>({address:t.contract_address,abi:erc20Abi,functionName:'balanceOf',args:[account]})),allowFailure:true,batchSize:4096}),client.getBalance({address:account})]);const balances=reads.status==='fulfilled'?reads.value:tokens.map(()=>({status:'failure'}));const eth=native.status==='fulfilled'?native.value:null;
     if(account!==state.account)return;
-    tokens.forEach((t,i)=>state.balances.set(t.contract_address.toLowerCase(),{...t,raw:balances[i]?.status==='success'?balances[i].result:null}));state.eth=eth;state.accountTime=Date.now();pickerBalanceTime=0;if(state.tab==='portfolio')state.portfolioLoaded=true;renderAccount();updateSide();
+    tokens.forEach((t,i)=>state.balances.set(t.contract_address.toLowerCase(),{...t,raw:balances[i]?.status==='success'?balances[i].result:null}));state.eth=eth;state.accountTime=Date.now();pickerBalanceTime=0;
+    if(state.tab==='portfolio'&&state.discoveryAccount===account){
+      try{const result=await discoverPortfolio(account);if(account!==state.account)return;for(const [key,t] of state.balances)if(t.discovered)state.balances.delete(key);for(const t of result.tokens)if(!state.balances.has(t.contract_address))state.balances.set(t.contract_address,t);state.discoveryStatus=result.complete?'Explorer scan finished; '+result.tokens.length+' additional holdings verified':'Partial explorer scan; '+result.tokens.length+' additional holdings verified';}
+      catch{if(account!==state.account)return;for(const [key,t] of state.balances)if(t.discovered)state.balances.delete(key);state.discoveryStatus='Explorer discovery unavailable; listed balances only.';}
+    }if(state.tab==='portfolio')state.portfolioLoaded=true;renderAccount();updateSide();
   }catch(e){if(account===state.account){state.accountTime=0;$('positions').textContent='Balance reads failed: '+describeError(e);}}
-  finally{state.loadingAccount=false;walletUi.render();if(state.refreshAccountPending){state.refreshAccountPending=false;void refreshAccount();}}
+  finally{state.loadingAccount=false;if($('discover-assets'))$('discover-assets').disabled=false;walletUi.render();if(state.refreshAccountPending){state.refreshAccountPending=false;void refreshAccount();}}
 }
 function renderAccount(){
   $('account-summary').innerHTML='';$('asset-controls').hidden=!state.account||state.tab==='history';$('header-balance').hidden=!state.account;
@@ -211,7 +243,8 @@ function renderAccount(){
   const query=$('asset-search').value.trim().toLowerCase(),showZero=$('show-zero').checked;
   let visible=assets.filter(b=>(showZero||b.raw===null||b.raw>0n)&&(b.symbol+' '+b.name+' '+b.contract_address).toLowerCase().includes(query));visible.sort((a,b)=>(b.value||0)-(a.value||0)||a.symbol.localeCompare(b.symbol));
   const native=(!query||'eth ether base native'.includes(query))&&(showZero||state.eth==null||state.eth>0n)?'<article class="asset-row"><div class="asset-identity"><b>ETH <span>Native</span></b><small>Ether · Base</small></div><div class="asset-amount">'+privateValue(state.eth==null?'Unavailable':qty(state.eth,18))+'<small>ETH</small></div><div class="asset-value">—<small>Gas asset · excluded from subtotal</small></div><button class="asset-row-action" data-receive>Receive</button></article>':'';
-  $('positions').innerHTML='<div class="account-scope"><span>'+ (state.tab==='portfolio'?'Listed & imported token balances':'Selected swap assets')+'</span><small>'+(state.accountTime?'Updated '+new Date(state.accountTime).toLocaleTimeString():'Refresh to load balances')+'</small></div><div class="asset-table-heading"><span>Asset</span><span>Balance</span><span>Est. value</span><span></span></div>'+native+visible.map(b=>'<article class="asset-row"><div class="asset-identity"><b>'+esc(b.symbol)+(b.imported?' <span>Imported</span>':'')+'</b><small>'+esc(b.name)+'</small></div><div class="asset-amount" title="'+esc(state.hideBalances?'Amount hidden':b.raw==null?'Balance read failed':formatUnits(b.raw,b.decimals))+'">'+esc(privateValue(b.raw==null?'Unavailable':qty(b.raw,b.decimals)))+'<small>'+esc(b.symbol)+'</small></div><div class="asset-value">'+privateValue(usd(b.value))+'<small>'+ (b.raw==null?'Balance read failed':b.value==null?'No fresh price':b.priceSource)+'</small></div><button class="asset-row-action" data-asset-trade="'+esc(b.contract_address)+'">Trade</button></article>').join('')+(!native&&!visible.length?'<div class="asset-no-results"><b>'+(query?'No matching assets':'No token balances in this view')+'</b><p>'+(query?'Try another name or address.':'Receive assets on Base, import a token or enable zero balances.')+'</p><button data-receive>View receive address</button></div>':'')+'<p class="account-disclaimer">Values use recent pool prices or issuer reference NAV when available. Unpriced assets, failed balance reads and ETH are excluded from the subtotal. Only listed/imported tokens are scanned; this is not a complete wallet index.</p>';
+  $('positions').innerHTML='<div class="account-scope"><span>'+ (state.tab==='portfolio'?'Listed & imported token balances':'Selected swap assets')+'</span><small>'+(state.accountTime?'Updated '+new Date(state.accountTime).toLocaleTimeString():'Refresh to load balances')+'</small></div><div class="asset-table-heading"><span>Asset</span><span>Balance</span><span>Est. value</span><span></span></div>'+native+visible.map(b=>'<article class="asset-row"><div class="asset-identity"><b>'+esc(b.symbol)+(b.discovered?' <span>Unlisted</span>':b.imported?' <span>Imported</span>':'')+'</b><small>'+esc(b.name)+'</small></div><div class="asset-amount" title="'+esc(state.hideBalances?'Amount hidden':b.raw==null?'Balance read failed':formatUnits(b.raw,b.decimals))+'">'+esc(privateValue(b.raw==null?'Unavailable':qty(b.raw,b.decimals)))+'<small>'+esc(b.symbol)+'</small></div><div class="asset-value">'+privateValue(usd(b.value))+'<small>'+ (b.raw==null?'Balance read failed':b.value==null?'No fresh price':b.priceSource)+'</small></div>'+(b.discovered?'<a class="asset-row-action" href="https://basescan.org/token/'+esc(b.contract_address)+'" target="_blank" rel="noopener noreferrer">Details</a>':'<button class="asset-row-action" data-asset-trade="'+esc(b.contract_address)+'">Trade</button>')+'</article>').join('')+(!native&&!visible.length?'<div class="asset-no-results"><b>'+(query?'No matching assets':'No token balances in this view')+'</b><p>'+(query?'Try another name or address.':'Receive assets on Base, import a token or enable zero balances.')+'</p><button data-receive>View receive address</button></div>':'')+'<p class="account-disclaimer">Values use recent pool prices or issuer reference NAV when available. Unpriced assets, failed balance reads and ETH are excluded from the subtotal. Listed/imported tokens are scanned; optional explorer discovery may be incomplete. Unlisted tokens are not verified for trading.</p>'+(state.tab==='portfolio'?'<div class="asset-discovery"><button class="asset-row-action" id="discover-assets" '+(state.loadingAccount?'disabled':'')+'>'+(state.discoveryAccount===state.account?'Rescan wallet':'Discover other assets')+'</button><small>'+esc(state.discoveryAccount===state.account?(state.discoveryStatus||'Scanning…'):'Uses Blockscout with your public wallet address; unknown tokens remain read-only.')+'</small></div>':'');
+  const discover=$('discover-assets');if(discover)discover.onclick=()=>{state.discoveryAccount=state.account;state.discoveryStatus='Scanning…';discover.disabled=true;void refreshAccount();};
   document.querySelectorAll('[data-receive]').forEach(b=>b.onclick=()=>walletUi.openReceive());
   document.querySelectorAll('[data-asset-trade]').forEach(b=>b.onclick=()=>{const token=state.markets.find(m=>m.contract_address.toLowerCase()===b.dataset.assetTrade.toLowerCase())||usdToken;state.payToken=token;state.receiveToken=token.contract_address.toLowerCase()===USDC?state.selected:usdToken;state.customPair=true;resetQuote();updateSide();location.hash='/trade';page('trade');mobile('trade');});
 }
