@@ -357,3 +357,44 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .home-page .hero-product{margin-top:22px}
 }
 @media(max-width:360px){.home-page .hero-actions{flex-wrap:wrap}.home-page .hero-actions .site-button{flex-basis:100%}.ticket{padding-inline:12px}.mobile-nav button{font-size:10px}.account-tabs{gap:10px}}
+
+/* Workspace layout corrections: avoid clipped controls and competing panels. */
+@media(min-width:761px){
+  main[data-page=portfolio]{grid-template-columns:minmax(0,1fr)}
+  main[data-page=portfolio]>#market-panel{display:none}
+  main[data-page=portfolio] .account-panel{max-width:1160px;padding:28px 32px}
+  .market-row{grid-template-columns:minmax(0,1fr) 28px}
+  .market-row .star{min-width:0;width:28px}
+  .market{min-width:0;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+  .market-values{min-width:0}.market-values b{font-size:11px}
+  .chart-head{flex-wrap:wrap}
+}
+@media(max-width:760px){
+  #dashboard-shell:not([hidden]){padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+  .mobile-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  main[data-mobile-view=account] .account-panel{display:block}
+  .chart-head .intervals{flex:1 0 100%;justify-content:space-between}
+  .chart-head .intervals button{flex:1;min-width:0}
+  .chart-head .icon-button{width:40px;min-width:40px;min-height:40px}
+  .chart-head #chart-expand{margin-left:auto}
+  .chart-options .chart-pool-controls select{max-width:100%;font-size:16px}
+  .market-row{grid-template-columns:minmax(0,1fr) 44px}
+  .market-values b{font-size:12px}
+  .ticker-stats strong{overflow-wrap:anywhere}
+  .account-tabs{gap:14px;overflow-x:auto}
+  .portfolio-intro>div{min-width:0}
+  .portfolio-intro button{flex-shrink:0}
+  .asset-controls>label:first-child{flex-basis:100%}
+  .zero-toggle{margin-left:auto}
+  .ticket #max{min-height:36px;min-width:36px;top:50%;transform:translateY(-50%)}
+  .ticket .amount-field input{padding-right:50px}
+  .ticket .field-heading{min-width:0}
+  .ticket .token-badge{max-width:55%;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:360px){
+  .app-header .brand{font-size:19px}
+  .app-header .wallet-button{max-width:140px;font-size:11px;padding-inline:8px}
+  .account-tabs{gap:10px}
+  .account-tabs button{font-size:11px}
+  .portfolio-intro button{font-size:10px}
+}
